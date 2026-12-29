@@ -1,0 +1,55 @@
+{
+  "schema": "vi-bench.family/1",
+  "id": "larp",
+  "title": "LarpCity family (VODKA, LarpCity, MiniXS, DarlingLucia and forks)",
+  "prefix": "LARP",
+  "exe": "larp.exe",
+  "runner_text": "not executing (pass --execute to start the title)",
+  "folders": {"data": "{P}_DATA_DIR", "game": "{P}_GAME_DIR", "cache": "{P}_CACHE_DIR"},
+  "launch": {
+    "args": ["run", "{game}", "--execute", "--console", "series-x", "--", "-skipToIIS"],
+    "game_exe": "game_scarlett_master.exe",
+    "env": {
+      "{P}_LOG": "info",
+      "{P}_SHADER_REPLACE": "{runner}\\shader-replace",
+      "{P}_DLSS_PATH": "{runner}\\dlss",
+      "{P}_FSR_PATH": "{runner}\\fsr",
+      "{P}_XESS_PATH": "{runner}\\xess",
+      "{P}_STREAMLINE_DIR": "{runner}\\streamline"
+    },
+    "game": [
+      {"file": "{runner}\\game-dir.txt"}, {"file": "{runner}\\..\\game-dir.txt"},
+      {"file": "{roaming}\\app.skuza.vodka\\launcher-config.json", "key": "gameDir"},
+      "{runner}", "{runner}\\..", "{runner}\\game", "{runner}\\..\\game", "{runner}\\..\\..\\game"
+    ],
+    "saves": [
+      "{runner}\\data", "{runner}\\..\\data", "{local}\\larp\\data", "{local}\\CNF-Larp-Community\\data",
+      "{roaming}\\app.skuza.vodka\\data", {"file": "{roaming}\\app.skuza.vodka\\launcher-config.json", "key": "dataDir"}
+    ]
+  },
+  "settings": {
+    "output": {"env": {"{P}_RESOLUTION": "{value}"}},
+    "upscaling": {
+      "note": "Most take the scale as a number only; 2/3 is Quality.",
+      "values": {"quality": {"{P}_UPSCALER_SCALE": "0.6666667"}}
+    },
+    "upscaler": {"env": {"{P}_UPSCALER": "{value}"}},
+    "frame_generation": {"env": {"{P}_FRAME_GENERATION": "{value}"}},
+    "hdr": {"values": {"off": {"{P}_HDR": "0"}}},
+    "overlay": {"values": {"on": {"{P}_PERF_OVERLAY": "mini"}}},
+    "frame_rate": {"values": {"max": {"{P}_FRAME_RATE": "60"}}},
+    "rt": {
+      "note": "MiniXS and DarlingLucia read LARP_HW_RT, the others LARP_RT.",
+      "values": {"on": {"{P}_RT": "hardware", "{P}_HW_RT": "1"}, "off": {"{P}_RT": "off", "{P}_HW_RT": "0"}}
+    }
+  },
+  "frame_cap": 60,
+  "drop": ["{P}_INPUT_SCRIPT", "{P}_SETTINGS_SCRIPT", "{P}_KEEP_GRAPHICS_PIPELINES", "{P}_LAZY_PIPELINES"],
+  "keep": ["_DIR", "_PATH", "_SHADER_REPLACE", "_LOG", "_GAME_LANGUAGE", "_LANGUAGE", "_OWNED", "_BINDINGS"],
+  "log": {
+    "compiling": "dropped per frame: (?P<dropped>\\d+) without a host pipeline \\((?P<making>\\d+) being made\\)",
+    "refused": "settings: (?P<var>\\w+)=(?P<value>.*?) is not a value this option takes",
+    "render": "feature made render=(?P<render>\\d+x\\d+) output=(?P<output>\\d+x\\d+)",
+    "draws": "^(?P<time>\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(?:\\.\\d+)?)Z\\s+INFO [a-z]+_gpu::host: .*?(?P<draws>\\d+) draws/frame"
+  }
+}

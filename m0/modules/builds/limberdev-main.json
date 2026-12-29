@@ -1,0 +1,8 @@
+{
+  "schema": "vi-bench.build/1",
+  "id": "limberdev-main",
+  "family": "larp",
+  "status": "untested",
+  "note": "Its variables and its start were read from the released files; nobody has run it with vi-bench yet.",
+  "exe": "Limber.exe"
+}

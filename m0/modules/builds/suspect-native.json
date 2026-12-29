@@ -1,0 +1,13 @@
+{
+  "schema": "vi-bench.build/1",
+  "id": "suspect-native",
+  "family": "suspect-native",
+  "status": "works",
+  "tested": "2026-12-29",
+  "version": "3.0.1",
+  "note": "Suspect's second engine. Full runs passed. It compiles shaders during its first run, and the game stands still meanwhile: don't use that run's numbers.",
+  "exe": "suspect-native.exe",
+  "timeouts": {
+    "world_s": 10800
+  }
+}

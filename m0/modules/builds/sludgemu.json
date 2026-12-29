@@ -1,0 +1,7 @@
+{
+  "schema": "vi-bench.build/1",
+  "id": "sludgemu",
+  "family": "larp",
+  "status": "unsupported",
+  "note": "A runner of its own kind: no variable moves its data folder, so a run couldn't be kept off the player's saves."
+}

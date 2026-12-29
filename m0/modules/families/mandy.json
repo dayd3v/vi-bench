@@ -1,0 +1,28 @@
+{
+  "schema": "vi-bench.family/1",
+  "id": "mandy",
+  "extends": "larp",
+  "title": "Mandy",
+  "prefix": "LEONIDA",
+  "exe": "leonida.exe",
+  "launch": {
+    "saves": [
+      "{runner}\\data",
+      "{runner}\\..\\data",
+      "{local}\\leonida\\data"
+    ]
+  },
+  "settings": {
+    "rt": {
+      "values": {
+        "on": {
+          "{P}_RT": "hardware"
+        },
+        "off": {
+          "{P}_RT": "off"
+        }
+      }
+    },
+    "overlay": null
+  }
+}

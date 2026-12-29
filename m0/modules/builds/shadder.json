@@ -1,0 +1,8 @@
+{
+  "schema": "vi-bench.build/1",
+  "id": "shadder",
+  "family": "larp",
+  "status": "untested",
+  "note": "The build's folder is engine. Its variables and its start were read from the released files; nobody has run it with vi-bench yet.",
+  "exe": "shadder-v11-engine.exe"
+}

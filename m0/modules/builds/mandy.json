@@ -1,0 +1,10 @@
+{
+  "schema": "vi-bench.build/1",
+  "id": "mandy",
+  "family": "mandy",
+  "status": "untested",
+  "note": "Has no variable for its overlay. The release comes without DLSS and Direct3D's files: its launcher downloads them. Starts, but its first start compiles about 100,000 shaders, and nobody has waited for that with vi-bench yet.",
+  "timeouts": {
+    "world_s": 10800
+  }
+}

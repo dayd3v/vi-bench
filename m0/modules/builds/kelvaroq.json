@@ -1,0 +1,9 @@
+{
+  "schema": "vi-bench.build/1",
+  "id": "kelvaroq",
+  "family": "kelvaroq",
+  "status": "works",
+  "tested": "2026-12-17",
+  "version": "0.3.1-test.46",
+  "note": "Full runs passed. The build's folder is bin\\native in the package."
+}

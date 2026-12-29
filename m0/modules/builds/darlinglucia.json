@@ -1,0 +1,13 @@
+{
+  "schema": "vi-bench.build/1",
+  "id": "darlinglucia",
+  "family": "larp",
+  "status": "works",
+  "tested": "2026-12-29",
+  "version": "2.5.7",
+  "note": "Installer only (NSIS). The build's folder is bin. Full runs passed. Needs DLSS DLLs copied into dlss\\. The first start compiles shaders for about 25 minutes.",
+  "exe": "DarlingLucia.exe",
+  "timeouts": {
+    "world_s": 10800
+  }
+}

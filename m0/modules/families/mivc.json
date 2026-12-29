@@ -1,0 +1,23 @@
+{
+  "schema": "vi-bench.family/1",
+  "id": "mivc",
+  "extends": "larp",
+  "title": "MiamiVice",
+  "prefix": "MIVC",
+  "launch": {
+    "saves": [
+      "{runner}\\data",
+      "{runner}\\..\\data",
+      "{local}\\mivc\\data"
+    ]
+  },
+  "settings": {
+    "rt": {
+      "note": "No switch for it: always on.",
+      "values": {
+        "on": {},
+        "off": null
+      }
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "schema": "vi-bench.build/1",
+  "id": "victory-bogdy",
+  "family": "bogdy",
+  "status": "works",
+  "tested": "2026-12-29",
+  "version": "1.1.0-nvidia",
+  "note": "Full runs passed with NVIDIA 1.1.0 and with v2.4.0, which is of another family. v2.4.0 needs DLSS DLLs copied into dlss\\ and sometimes crashes at the start. The first start compiles shaders for a quarter of an hour or more.",
+  "timeouts": {
+    "world_s": 7200,
+    "compile_s": 7200
+  }
+}

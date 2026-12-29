@@ -1,0 +1,43 @@
+# Built
+target/
+dist/
+/licenses.txt
+*.pdb
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Results and captures: they hold folder paths and hardware
+/m0/sessions/
+/m0/runs/
+*.etl
+*.dmp
+*.log
+portwatch-*.csv
+portwatch-*.png
+
+# Programs of others, fetched for the package
+/tools/
+PresentMon*.exe
+VISE-Runner-Bundle-*.zip
+
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Editors, agents, systems
+.vs/
+.vscode/
+.idea/
+*.swp
+*~
+.claude/
+CLAUDE.local.md
+Thumbs.db
+desktop.ini
+.DS_Store

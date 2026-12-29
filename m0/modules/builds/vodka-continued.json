@@ -1,0 +1,9 @@
+{
+  "schema": "vi-bench.build/1",
+  "id": "vodka-continued",
+  "family": "larp",
+  "status": "works",
+  "tested": "2026-12-27",
+  "version": "1.1.2",
+  "note": "Full runs passed. One of three starts crashed before the world; the retry passed."
+}

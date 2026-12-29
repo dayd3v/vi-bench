@@ -1,0 +1,27 @@
+{
+  "schema": "vi-bench.build/1",
+  "id": "recompdev-tequila",
+  "family": "larp",
+  "status": "works",
+  "tested": "2026-12-29",
+  "version": "0.8.1",
+  "note": "Full runs passed. The release comes without DLSS and SDL3: its launcher downloads them. The first start of the native version makes its shaders for 20 minutes or more.",
+  "timeouts": {
+    "world_s": 10800
+  },
+  "settings": {
+    "rt": {
+      "note": "Its native runtime reads the longer name.",
+      "values": {
+        "on": {
+          "{P}_RT": "hardware",
+          "{P}_RAY_TRACING": "hardware"
+        },
+        "off": {
+          "{P}_RT": "off",
+          "{P}_RAY_TRACING": "off"
+        }
+      }
+    }
+  }
+}

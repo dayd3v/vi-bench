@@ -1,0 +1,23 @@
+{
+  "schema": "vi-bench.family/1",
+  "id": "bogdy-nvidia",
+  "extends": "darner",
+  "title": "VIctory Bogdy NVIDIA",
+  "prefix": "BOGDY",
+  "exe": "victory-nvidia.exe",
+  "note": "The engine for NVIDIA cards. Reads the same folder variables as the AMD one (family bogdy) but is built like Darner; the exe's name tells them apart.",
+  "launch": {
+    "game": [{"file": "{local}\\VIctoryBogdy\\launcher\\config.json", "key": "game_dir"}],
+    "env": {
+      "{P}_LOG": "info",
+      "{P}_HOME": "{runner}\\vi-bench\\home",
+      "{P}_DLSS_PATH": "{runner}\\dlss",
+      "{P}_FSR_PATH": "{runner}\\fsr",
+      "{P}_XESS_PATH": "{runner}\\xess",
+      "{P}_ENGINE": "native",
+      "{P}_UPDATE_CHECK": "0"
+    },
+    "saves": ["{local}\\VIctoryBogdy-NVIDIA\\nativa\\data", "{local}\\Bogdy\\data"]
+  },
+  "keep": ["_DIR", "_PATH", "_LOG", "_GAME_LANGUAGE", "_LANGUAGE", "_BINDINGS", "_UPDATE_CHECK", "_HOME", "_ENGINE"]
+}

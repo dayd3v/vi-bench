@@ -1,0 +1,33 @@
+Credits
+
+vi-bench stands on other people's work. Thank you.
+
+VISE 1.1.0, by letilav0 (https://github.com/letilav0/VISE)
+  The script extender everything in the game runs on: it loads the scene script (Luau) and gives it the game's
+  natives, spawn control and storage. vi-bench doesn't ship it: Prepare downloads the official release and installs
+  the parts it needs, unchanged.
+  Licence: MIT
+
+PresentMon, by Intel Corporation (https://github.com/GameTechDev/PresentMon)
+  Frame times and GPU busy time.
+  Licence: MIT, PresentMon-LICENSE.txt
+
+Python (embeddable), by the Python Software Foundation (https://www.python.org)
+  Runs the engine.
+  Licence: PSF licence, engine\python\LICENSE.txt in a package
+
+egui / eframe, by Emil Ernerfeldt and contributors (https://github.com/emilk/egui)
+  The launcher window.
+  Licence: MIT or Apache-2.0
+
+Fonts inside the launcher (they come with egui): Ubuntu Light (UFL 1.0), Noto Emoji (OFL 1.1), Hack (MIT and Bitstream
+Vera) and emoji-icon-font (MIT)
+  Licences: third_party\Rust-LICENSES.txt in a package, under epaint_default_fonts
+
+Other Rust libraries, built into the launcher, the screenshot helper and the in-game agent
+  Authors and licences: third_party\Rust-LICENSES.txt in a package
+
+Ideas borrowed, no code: ReVIve's benchmark (spot format, statistics, pressing through menus), and PortWatch Lab
+(https://portwatch-vi.xyz/lab/) for the report rules.
+
+vi-bench doesn't ship, change or patch the game or any runner (VODKA, LarpCity and forks).

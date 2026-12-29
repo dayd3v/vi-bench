@@ -1,0 +1,8 @@
+{
+  "schema": "vi-bench.build/1",
+  "id": "kilo-nvidia",
+  "family": "victory",
+  "status": "untested",
+  "note": "The build's folder is target\\release. Its variables and its start were read from the released files; nobody has run it with vi-bench yet.",
+  "exe": "victory.exe"
+}

@@ -1,0 +1,18 @@
+[package]
+name = "vibench-agent"
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.88"
+description = "vi-bench's in-game agent: a VISE plugin that records how the runner was launched and, in benchmark runs, presses through the menus until the player is in the world"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+
+[profile.release]
+opt-level = 2
+lto = true
+codegen-units = 1

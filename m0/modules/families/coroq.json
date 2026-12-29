@@ -1,0 +1,15 @@
+{
+  "schema": "vi-bench.family/1",
+  "id": "coroq",
+  "extends": "kelvaroq",
+  "title": "Coroq",
+  "prefix": "COROQ",
+  "note": "The runner is native\\coroq-engine.exe; that native folder is the build's folder.",
+  "launch": {
+    "saves": [
+      "{runner}\\data",
+      "{runner}\\..\\data",
+      "{local}\\coroq\\data"
+    ]
+  }
+}

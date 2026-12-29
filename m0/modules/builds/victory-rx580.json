@@ -1,0 +1,16 @@
+{
+  "schema": "vi-bench.build/1",
+  "id": "victory-rx580",
+  "family": "victory",
+  "status": "untested",
+  "note": "The build's folder is simo. Its variables and its start were read from the released files; nobody has run it with vi-bench yet.",
+  "exe": "victory.exe",
+  "settings": {
+    "output": {
+      "env": {
+        "{P}_OUTPUT": "{value}"
+      }
+    },
+    "rt": null
+  }
+}

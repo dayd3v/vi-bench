@@ -1,0 +1,23 @@
+{
+  "schema": "vi-bench.family/1",
+  "id": "victoryx",
+  "extends": "larp",
+  "title": "ReVIve (formerly VictoryX)",
+  "prefix": "VICTORYX",
+  "launch": {
+    "game": [{"file": "{local}\\VictoryX\\launcher.toml", "key": "game_exe"}],
+    "saves": ["{local}\\VictoryX\\game\\data", {"file": "{local}\\VictoryX\\launcher.toml", "key": "game_data_dir"}]
+  },
+  "settings": {
+    "rt": {
+      "values": {
+        "on": {
+          "{P}_RT": "1"
+        },
+        "off": {
+          "{P}_RT": "off"
+        }
+      }
+    }
+  }
+}

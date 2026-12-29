@@ -1,0 +1,812 @@
+{
+ "schema": "vi-bench.results/1",
+ "date": "20261229",
+ "setup": {
+  "measured_with": "vi-bench, the scenes of version 1.0.0, Benchmark (all eight scenes)",
+  "cpu": "AMD Ryzen 9 5950X",
+  "gpu": "NVIDIA GeForce RTX 3090, 24 GB",
+  "gpu_driver": "621.47",
+  "memory": "64 GB DDR4-3600 (2 x 32 GB)",
+  "board": "Gigabyte X570 I AORUS PRO WIFI",
+  "windows": "Windows 11 Pro, build 26300; power plan Balanced; hardware-accelerated GPU scheduling on",
+  "disk": "NVMe SSD",
+  "cooling": "one water loop for CPU and GPU, fans and pump at 100 %",
+  "picture": "3840x2160 from 2560x1440, DLSS Quality, preset K, ray tracing on, no frame generation, SDR",
+  "off_where_possible": "sharpening, Reflex, depth of field, vignette",
+  "nvidia_shader_memory_mib": 2048
+ },
+ "builds": [
+  {
+   "build": "Tequila",
+   "version": "0.8.1, native version",
+   "runs": 1,
+   "fps": 41.8,
+   "fps_runs": [
+    41.8
+   ],
+   "low1": 28.4,
+   "gpu_ms": 23.8,
+   "ft_p99_ms": 29.2,
+   "stutters_per_min": 5.5,
+   "over_100ms": 1.0,
+   "ft_mean_ms": 24.1,
+   "gpu_mhz": 1903,
+   "gpu_c": 65,
+   "gpu_w": 332,
+   "cpu_mhz": 3789,
+   "cpu_c": 56,
+   "scenes": {
+    "fast_drive.drive": {
+     "fps": 36.4,
+     "low1": 20.5,
+     "gpu_ms": 26.9
+    },
+    "highway_interchange.populated": {
+     "fps": 39.9,
+     "low1": 27.3,
+     "gpu_ms": 24.9
+    },
+    "water.populated": {
+     "fps": 45.6,
+     "low1": 31.7,
+     "gpu_ms": 21.9
+    },
+    "indoor_day.populated": {
+     "fps": 42.5,
+     "low1": 36.0,
+     "gpu_ms": 23.5
+    },
+    "indoor_night.populated": {
+     "fps": 41.6,
+     "low1": 22.1,
+     "gpu_ms": 23.9
+    },
+    "street_crowd.empty_slow": {
+     "fps": 52.0,
+     "low1": 29.2,
+     "gpu_ms": 19.1
+    },
+    "highway_interchange.empty_slow": {
+     "fps": 42.7,
+     "low1": 38.1,
+     "gpu_ms": 23.4
+    },
+    "street_crowd.populated": {
+     "fps": 39.2,
+     "low1": 28.6,
+     "gpu_ms": 24.5
+    },
+    "street_night_storm.populated": {
+     "fps": 39.3,
+     "low1": 20.8,
+     "gpu_ms": 25.3
+    },
+    "city_walk.walk": {
+     "fps": 38.8,
+     "low1": 29.8,
+     "gpu_ms": 24.1
+    }
+   }
+  },
+  {
+   "build": "Suspect Native",
+   "version": "3.0.1",
+   "runs": 1,
+   "fps": 40.6,
+   "fps_runs": [
+    40.6
+   ],
+   "low1": 28.3,
+   "gpu_ms": 24.6,
+   "ft_p99_ms": 32.9,
+   "stutters_per_min": 7.5,
+   "over_100ms": 0.0,
+   "ft_mean_ms": 24.8,
+   "gpu_mhz": 1894,
+   "gpu_c": 68,
+   "gpu_w": 336,
+   "cpu_mhz": 3694,
+   "cpu_c": 57,
+   "scenes": {
+    "fast_drive.drive": {
+     "fps": 35.3,
+     "low1": 23.2,
+     "gpu_ms": 28.2
+    },
+    "highway_interchange.populated": {
+     "fps": 38.8,
+     "low1": 29.5,
+     "gpu_ms": 25.7
+    },
+    "water.populated": {
+     "fps": 45.1,
+     "low1": 33.0,
+     "gpu_ms": 22.2
+    },
+    "indoor_day.populated": {
+     "fps": 40.9,
+     "low1": 29.1,
+     "gpu_ms": 24.4
+    },
+    "indoor_night.populated": {
+     "fps": 39.3,
+     "low1": 28.2,
+     "gpu_ms": 25.4
+    },
+    "street_crowd.empty_slow": {
+     "fps": 50.2,
+     "low1": 34.7,
+     "gpu_ms": 19.9
+    },
+    "highway_interchange.empty_slow": {
+     "fps": 41.1,
+     "low1": 23.5,
+     "gpu_ms": 24.1
+    },
+    "street_crowd.populated": {
+     "fps": 38.5,
+     "low1": 26.7,
+     "gpu_ms": 25.1
+    },
+    "street_night_storm.populated": {
+     "fps": 37.7,
+     "low1": 29.4,
+     "gpu_ms": 26.5
+    },
+    "city_walk.walk": {
+     "fps": 39.2,
+     "low1": 25.8,
+     "gpu_ms": 24.9
+    }
+   }
+  },
+  {
+   "build": "Darner",
+   "version": "2026.12.26.01",
+   "runs": 1,
+   "fps": 40.5,
+   "fps_runs": [
+    40.5
+   ],
+   "low1": 29.7,
+   "gpu_ms": 24.7,
+   "ft_p99_ms": 31.8,
+   "stutters_per_min": 3.2,
+   "over_100ms": 0.0,
+   "ft_mean_ms": 24.9,
+   "gpu_mhz": 1900,
+   "gpu_c": 67,
+   "gpu_w": 340,
+   "cpu_mhz": 3707,
+   "cpu_c": 56,
+   "scenes": {
+    "fast_drive.drive": {
+     "fps": 34.9,
+     "low1": 22.7,
+     "gpu_ms": 28.5
+    },
+    "highway_interchange.populated": {
+     "fps": 38.4,
+     "low1": 25.5,
+     "gpu_ms": 26.0
+    },
+    "water.populated": {
+     "fps": 45.1,
+     "low1": 34.4,
+     "gpu_ms": 22.2
+    },
+    "indoor_day.populated": {
+     "fps": 40.8,
+     "low1": 30.2,
+     "gpu_ms": 24.5
+    },
+    "indoor_night.populated": {
+     "fps": 39.1,
+     "low1": 32.8,
+     "gpu_ms": 25.5
+    },
+    "street_crowd.empty_slow": {
+     "fps": 50.0,
+     "low1": 37.2,
+     "gpu_ms": 20.0
+    },
+    "highway_interchange.empty_slow": {
+     "fps": 41.3,
+     "low1": 30.8,
+     "gpu_ms": 24.2
+    },
+    "street_crowd.populated": {
+     "fps": 39.1,
+     "low1": 27.5,
+     "gpu_ms": 24.6
+    },
+    "street_night_storm.populated": {
+     "fps": 39.1,
+     "low1": 28.7,
+     "gpu_ms": 25.6
+    },
+    "city_walk.walk": {
+     "fps": 37.3,
+     "low1": 26.8,
+     "gpu_ms": 25.7
+    }
+   }
+  },
+  {
+   "build": "VIctory Bogdy NVIDIA",
+   "version": "1.1.0",
+   "runs": 1,
+   "fps": 39.6,
+   "fps_runs": [
+    39.6
+   ],
+   "low1": 27.9,
+   "gpu_ms": 25.2,
+   "ft_p99_ms": 33.2,
+   "stutters_per_min": 6.5,
+   "over_100ms": 0.0,
+   "ft_mean_ms": 25.5,
+   "gpu_mhz": 1895,
+   "gpu_c": 67,
+   "gpu_w": 332,
+   "cpu_mhz": 3646,
+   "cpu_c": 56,
+   "scenes": {
+    "fast_drive.drive": {
+     "fps": 34.3,
+     "low1": 20.8,
+     "gpu_ms": 28.9
+    },
+    "highway_interchange.populated": {
+     "fps": 38.2,
+     "low1": 28.7,
+     "gpu_ms": 26.1
+    },
+    "water.populated": {
+     "fps": 44.5,
+     "low1": 34.2,
+     "gpu_ms": 22.5
+    },
+    "indoor_day.populated": {
+     "fps": 40.2,
+     "low1": 28.1,
+     "gpu_ms": 24.8
+    },
+    "indoor_night.populated": {
+     "fps": 38.5,
+     "low1": 30.0,
+     "gpu_ms": 26.0
+    },
+    "street_crowd.empty_slow": {
+     "fps": 48.2,
+     "low1": 34.3,
+     "gpu_ms": 20.4
+    },
+    "highway_interchange.empty_slow": {
+     "fps": 40.6,
+     "low1": 30.6,
+     "gpu_ms": 24.6
+    },
+    "street_crowd.populated": {
+     "fps": 37.6,
+     "low1": 20.9,
+     "gpu_ms": 25.9
+    },
+    "street_night_storm.populated": {
+     "fps": 37.2,
+     "low1": 26.0,
+     "gpu_ms": 26.9
+    },
+    "city_walk.walk": {
+     "fps": 36.7,
+     "low1": 25.6,
+     "gpu_ms": 25.3
+    }
+   }
+  },
+  {
+   "build": "larp-more-better",
+   "version": "0.9.1",
+   "runs": 1,
+   "fps": 38.7,
+   "fps_runs": [
+    38.7
+   ],
+   "low1": 31.8,
+   "gpu_ms": 25.8,
+   "ft_p99_ms": 30.5,
+   "stutters_per_min": 1.3,
+   "over_100ms": 0.0,
+   "ft_mean_ms": 26.1,
+   "gpu_mhz": 1898,
+   "gpu_c": 66,
+   "gpu_w": 336,
+   "cpu_mhz": 3684,
+   "cpu_c": 54,
+   "scenes": {
+    "fast_drive.drive": {
+     "fps": 33.0,
+     "low1": 23.4,
+     "gpu_ms": 30.0
+    },
+    "highway_interchange.populated": {
+     "fps": 35.8,
+     "low1": 26.4,
+     "gpu_ms": 27.3
+    },
+    "water.populated": {
+     "fps": 42.0,
+     "low1": 33.7,
+     "gpu_ms": 23.0
+    },
+    "indoor_day.populated": {
+     "fps": 40.4,
+     "low1": 34.7,
+     "gpu_ms": 24.8
+    },
+    "indoor_night.populated": {
+     "fps": 39.4,
+     "low1": 33.2,
+     "gpu_ms": 25.4
+    },
+    "street_crowd.empty_slow": {
+     "fps": 47.0,
+     "low1": 44.9,
+     "gpu_ms": 21.3
+    },
+    "highway_interchange.empty_slow": {
+     "fps": 39.1,
+     "low1": 29.8,
+     "gpu_ms": 25.6
+    },
+    "street_crowd.populated": {
+     "fps": 40.7,
+     "low1": 32.1,
+     "gpu_ms": 24.4
+    },
+    "street_night_storm.populated": {
+     "fps": 35.7,
+     "low1": 33.6,
+     "gpu_ms": 28.0
+    },
+    "city_walk.walk": {
+     "fps": 33.5,
+     "low1": 26.7,
+     "gpu_ms": 28.1
+    }
+   }
+  },
+  {
+   "build": "VODKA",
+   "version": "0.9.1",
+   "runs": 1,
+   "fps": 38.2,
+   "fps_runs": [
+    38.2
+   ],
+   "low1": 30.0,
+   "gpu_ms": 26.2,
+   "ft_p99_ms": 31.4,
+   "stutters_per_min": 2.9,
+   "over_100ms": 1.0,
+   "ft_mean_ms": 26.5,
+   "gpu_mhz": 1911,
+   "gpu_c": 65,
+   "gpu_w": 329,
+   "cpu_mhz": 3555,
+   "cpu_c": 53,
+   "scenes": {
+    "fast_drive.drive": {
+     "fps": 32.1,
+     "low1": 18.0,
+     "gpu_ms": 30.6
+    },
+    "highway_interchange.populated": {
+     "fps": 36.3,
+     "low1": 24.1,
+     "gpu_ms": 27.3
+    },
+    "water.populated": {
+     "fps": 43.7,
+     "low1": 38.9,
+     "gpu_ms": 22.9
+    },
+    "indoor_day.populated": {
+     "fps": 39.8,
+     "low1": 33.7,
+     "gpu_ms": 25.1
+    },
+    "indoor_night.populated": {
+     "fps": 38.8,
+     "low1": 34.4,
+     "gpu_ms": 25.7
+    },
+    "street_crowd.empty_slow": {
+     "fps": 48.2,
+     "low1": 36.9,
+     "gpu_ms": 20.8
+    },
+    "highway_interchange.empty_slow": {
+     "fps": 39.4,
+     "low1": 31.7,
+     "gpu_ms": 25.4
+    },
+    "street_crowd.populated": {
+     "fps": 34.6,
+     "low1": 26.0,
+     "gpu_ms": 27.3
+    },
+    "street_night_storm.populated": {
+     "fps": 33.8,
+     "low1": 25.5,
+     "gpu_ms": 29.4
+    },
+    "city_walk.walk": {
+     "fps": 35.3,
+     "low1": 30.3,
+     "gpu_ms": 27.6
+    }
+   }
+  },
+  {
+   "build": "Suspect Classic",
+   "version": "3.0.0",
+   "runs": 1,
+   "fps": 36.7,
+   "fps_runs": [
+    36.7
+   ],
+   "low1": 28.7,
+   "gpu_ms": 26.9,
+   "ft_p99_ms": 32.7,
+   "stutters_per_min": 4.5,
+   "over_100ms": 0.0,
+   "ft_mean_ms": 27.5,
+   "gpu_mhz": 1915,
+   "gpu_c": 62,
+   "gpu_w": 329,
+   "cpu_mhz": 3769,
+   "cpu_c": 51,
+   "scenes": {
+    "fast_drive.drive": {
+     "fps": 31.9,
+     "low1": 18.5,
+     "gpu_ms": 30.0
+    },
+    "highway_interchange.populated": {
+     "fps": 32.2,
+     "low1": 20.9,
+     "gpu_ms": 28.7
+    },
+    "water.populated": {
+     "fps": 41.0,
+     "low1": 38.6,
+     "gpu_ms": 24.4
+    },
+    "indoor_day.populated": {
+     "fps": 37.3,
+     "low1": 31.5,
+     "gpu_ms": 26.8
+    },
+    "indoor_night.populated": {
+     "fps": 36.3,
+     "low1": 30.3,
+     "gpu_ms": 27.5
+    },
+    "street_crowd.empty_slow": {
+     "fps": 45.0,
+     "low1": 32.9,
+     "gpu_ms": 22.2
+    },
+    "highway_interchange.empty_slow": {
+     "fps": 37.1,
+     "low1": 22.8,
+     "gpu_ms": 26.8
+    },
+    "street_crowd.populated": {
+     "fps": 35.7,
+     "low1": 30.7,
+     "gpu_ms": 27.4
+    },
+    "street_night_storm.populated": {
+     "fps": 35.1,
+     "low1": 32.7,
+     "gpu_ms": 28.5
+    },
+    "city_walk.walk": {
+     "fps": 35.1,
+     "low1": 28.2,
+     "gpu_ms": 27.2
+    }
+   }
+  },
+  {
+   "build": "VCRR",
+   "version": "0.6.1",
+   "runs": 1,
+   "fps": 35.3,
+   "fps_runs": [
+    35.3
+   ],
+   "low1": 30.2,
+   "gpu_ms": 28.2,
+   "ft_p99_ms": 32.1,
+   "stutters_per_min": 0.6,
+   "over_100ms": 0.0,
+   "ft_mean_ms": 28.6,
+   "gpu_mhz": 1909,
+   "gpu_c": 66,
+   "gpu_w": 330,
+   "cpu_mhz": 3636,
+   "cpu_c": 54,
+   "scenes": {
+    "fast_drive.drive": {
+     "fps": 30.4,
+     "low1": 20.6,
+     "gpu_ms": 31.4
+    },
+    "highway_interchange.populated": {
+     "fps": 33.2,
+     "low1": 29.1,
+     "gpu_ms": 30.1
+    },
+    "water.populated": {
+     "fps": 40.8,
+     "low1": 39.0,
+     "gpu_ms": 24.5
+    },
+    "indoor_day.populated": {
+     "fps": 36.8,
+     "low1": 34.1,
+     "gpu_ms": 27.2
+    },
+    "indoor_night.populated": {
+     "fps": 35.4,
+     "low1": 30.5,
+     "gpu_ms": 28.2
+    },
+    "street_crowd.empty_slow": {
+     "fps": 40.2,
+     "low1": 33.8,
+     "gpu_ms": 24.9
+    },
+    "highway_interchange.empty_slow": {
+     "fps": 35.2,
+     "low1": 31.8,
+     "gpu_ms": 28.4
+    },
+    "street_crowd.populated": {
+     "fps": 34.1,
+     "low1": 28.5,
+     "gpu_ms": 29.0
+    },
+    "street_night_storm.populated": {
+     "fps": 34.1,
+     "low1": 29.2,
+     "gpu_ms": 29.2
+    },
+    "city_walk.walk": {
+     "fps": 32.3,
+     "low1": 25.8,
+     "gpu_ms": 29.6
+    }
+   }
+  },
+  {
+   "build": "Coroq",
+   "version": "1.5.1",
+   "runs": 1,
+   "fps": 34.8,
+   "fps_runs": [
+    34.8
+   ],
+   "low1": 30.2,
+   "gpu_ms": 28.9,
+   "ft_p99_ms": 32.1,
+   "stutters_per_min": 1.0,
+   "over_100ms": 0.0,
+   "ft_mean_ms": 29.0,
+   "gpu_mhz": 1916,
+   "gpu_c": 64,
+   "gpu_w": 329,
+   "cpu_mhz": 3603,
+   "cpu_c": 54,
+   "scenes": {
+    "fast_drive.drive": {
+     "fps": 30.0,
+     "low1": 20.9,
+     "gpu_ms": 33.0
+    },
+    "highway_interchange.populated": {
+     "fps": 33.0,
+     "low1": 30.8,
+     "gpu_ms": 30.3
+    },
+    "water.populated": {
+     "fps": 37.5,
+     "low1": 35.6,
+     "gpu_ms": 26.7
+    },
+    "indoor_day.populated": {
+     "fps": 35.0,
+     "low1": 31.4,
+     "gpu_ms": 28.6
+    },
+    "indoor_night.populated": {
+     "fps": 34.2,
+     "low1": 29.9,
+     "gpu_ms": 29.2
+    },
+    "street_crowd.empty_slow": {
+     "fps": 43.2,
+     "low1": 40.1,
+     "gpu_ms": 23.1
+    },
+    "highway_interchange.empty_slow": {
+     "fps": 35.4,
+     "low1": 34.0,
+     "gpu_ms": 28.2
+    },
+    "street_crowd.populated": {
+     "fps": 33.4,
+     "low1": 24.8,
+     "gpu_ms": 29.7
+    },
+    "street_night_storm.populated": {
+     "fps": 32.3,
+     "low1": 28.7,
+     "gpu_ms": 30.9
+    },
+    "city_walk.walk": {
+     "fps": 34.1,
+     "low1": 25.8,
+     "gpu_ms": 28.9
+    }
+   }
+  },
+  {
+   "build": "DarlingLucia",
+   "version": "2.5.7",
+   "runs": 1,
+   "fps": 29.4,
+   "fps_runs": [
+    29.4
+   ],
+   "low1": 19.0,
+   "gpu_ms": 34.2,
+   "ft_p99_ms": 41.2,
+   "stutters_per_min": 15.2,
+   "over_100ms": 1.0,
+   "ft_mean_ms": 34.3,
+   "gpu_mhz": 1927,
+   "gpu_c": 66,
+   "gpu_w": 328,
+   "cpu_mhz": 3730,
+   "cpu_c": 56,
+   "scenes": {
+    "fast_drive.drive": {
+     "fps": 25.6,
+     "low1": 10.9,
+     "gpu_ms": 38.5
+    },
+    "highway_interchange.populated": {
+     "fps": 28.0,
+     "low1": 18.8,
+     "gpu_ms": 35.5
+    },
+    "water.populated": {
+     "fps": 31.4,
+     "low1": 18.0,
+     "gpu_ms": 31.8
+    },
+    "indoor_day.populated": {
+     "fps": 29.9,
+     "low1": 22.8,
+     "gpu_ms": 33.4
+    },
+    "indoor_night.populated": {
+     "fps": 29.0,
+     "low1": 20.8,
+     "gpu_ms": 34.4
+    },
+    "street_crowd.empty_slow": {
+     "fps": 36.9,
+     "low1": 26.0,
+     "gpu_ms": 27.1
+    },
+    "highway_interchange.empty_slow": {
+     "fps": 29.9,
+     "low1": 19.7,
+     "gpu_ms": 33.4
+    },
+    "street_crowd.populated": {
+     "fps": 29.0,
+     "low1": 18.7,
+     "gpu_ms": 34.3
+    },
+    "street_night_storm.populated": {
+     "fps": 27.2,
+     "low1": 17.0,
+     "gpu_ms": 36.6
+    },
+    "city_walk.walk": {
+     "fps": 27.2,
+     "low1": 17.8,
+     "gpu_ms": 36.5
+    }
+   }
+  },
+  {
+   "build": "Kestrel-Next",
+   "version": "0.40.0, Classic version",
+   "runs": 1,
+   "fps": 22.5,
+   "fps_runs": [
+    22.5
+   ],
+   "low1": 15.4,
+   "gpu_ms": 44.3,
+   "ft_p99_ms": 55.8,
+   "stutters_per_min": 5.2,
+   "over_100ms": 2.0,
+   "ft_mean_ms": 44.9,
+   "gpu_mhz": 1935,
+   "gpu_c": 63,
+   "gpu_w": 310,
+   "cpu_mhz": 3711,
+   "cpu_c": 56,
+   "scenes": {
+    "fast_drive.drive": {
+     "fps": 18.8,
+     "low1": 3.0,
+     "gpu_ms": 49.7
+    },
+    "highway_interchange.populated": {
+     "fps": 21.0,
+     "low1": 10.1,
+     "gpu_ms": 47.0
+    },
+    "water.populated": {
+     "fps": 24.7,
+     "low1": 21.8,
+     "gpu_ms": 40.4
+    },
+    "indoor_day.populated": {
+     "fps": 23.1,
+     "low1": 17.7,
+     "gpu_ms": 43.2
+    },
+    "indoor_night.populated": {
+     "fps": 22.8,
+     "low1": 18.7,
+     "gpu_ms": 43.9
+    },
+    "street_crowd.empty_slow": {
+     "fps": 28.5,
+     "low1": 22.8,
+     "gpu_ms": 35.0
+    },
+    "highway_interchange.empty_slow": {
+     "fps": 23.4,
+     "low1": 15.2,
+     "gpu_ms": 42.8
+    },
+    "street_crowd.populated": {
+     "fps": 21.5,
+     "low1": 12.1,
+     "gpu_ms": 45.8
+    },
+    "street_night_storm.populated": {
+     "fps": 21.9,
+     "low1": 19.3,
+     "gpu_ms": 45.4
+    },
+    "city_walk.walk": {
+     "fps": 19.8,
+     "low1": 13.6,
+     "gpu_ms": 50.0
+    }
+   }
+  }
+ ]
+}

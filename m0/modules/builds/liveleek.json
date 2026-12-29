@@ -1,0 +1,7 @@
+{
+  "schema": "vi-bench.build/1",
+  "id": "liveleek",
+  "family": "larp",
+  "status": "untested",
+  "note": "The build's folder is Liveleek\\bin. Its variables and its start were read from the released files; nobody has run it with vi-bench yet."
+}

@@ -1,0 +1,27 @@
+{
+  "schema": "vi-bench.family/1",
+  "id": "vinewood",
+  "extends": "larp",
+  "title": "Vinewood",
+  "prefix": "VINEWOOD",
+  "exe": "vinewood.exe",
+  "launch": {
+    "saves": [
+      "{runner}\\data",
+      "{runner}\\..\\data",
+      "{local}\\vinewood\\data"
+    ]
+  },
+  "settings": {
+    "rt": {
+      "values": {
+        "on": {
+          "{P}_RT": "hardware"
+        },
+        "off": {
+          "{P}_RT": "off"
+        }
+      }
+    }
+  }
+}

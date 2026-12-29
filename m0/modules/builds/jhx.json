@@ -1,0 +1,17 @@
+{
+  "schema": "vi-bench.build/1",
+  "id": "jhx",
+  "family": "larp",
+  "status": "untested",
+  "note": "The build's folder is JHX\\bin. Its variables and its start were read from the released files; nobody has run it with vi-bench yet.",
+  "exe": "JHX.exe",
+  "settings": {
+    "rt": {
+      "note": "No switch for it: always on.",
+      "values": {
+        "on": {},
+        "off": null
+      }
+    }
+  }
+}

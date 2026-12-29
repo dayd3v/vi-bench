@@ -1,0 +1,32 @@
+{
+  "schema": "vi-bench.family/1",
+  "id": "yotikz",
+  "extends": "larp",
+  "title": "Yotikz",
+  "prefix": "YOTIKZ",
+  "exe": "yotikz.exe",
+  "launch": {
+    "saves": [
+      "{runner}\\data",
+      "{runner}\\..\\data",
+      "{local}\\yotikz\\data"
+    ]
+  },
+  "settings": {
+    "rt": {
+      "values": {
+        "on": {
+          "{P}_RAY_TRACING": "1"
+        },
+        "off": {
+          "{P}_RAY_TRACING": "0"
+        }
+      }
+    },
+    "hdr": {
+      "values": {
+        "off": {}
+      }
+    }
+  }
+}

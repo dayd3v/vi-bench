@@ -1,0 +1,12 @@
+{
+  "schema": "vi-bench.build/1",
+  "id": "vcrr",
+  "family": "vcrr",
+  "status": "works",
+  "tested": "2026-12-29",
+  "version": "0.6.1",
+  "note": "The build's folder is bin. Full runs passed.",
+  "timeouts": {
+    "world_s": 10800
+  }
+}

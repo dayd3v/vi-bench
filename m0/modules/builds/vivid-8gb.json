@@ -1,0 +1,20 @@
+{
+  "schema": "vi-bench.build/1",
+  "id": "vivid-8gb",
+  "family": "larp",
+  "status": "untested",
+  "note": "The build's folder is bin. Its variables and its start were read from the released files; nobody has run it with vi-bench yet.",
+  "exe": "VIvid.exe",
+  "settings": {
+    "rt": {
+      "values": {
+        "on": {
+          "{P}_HOST_RT": "1"
+        },
+        "off": {
+          "{P}_HOST_RT": "0"
+        }
+      }
+    }
+  }
+}

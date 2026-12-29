@@ -1,0 +1,63 @@
+{
+  "schema": "vi-bench.build/1",
+  "id": "vividia",
+  "family": "victory",
+  "status": "untested",
+  "note": "Newer than the others with this prefix: it has its own variables for everything. Its variables and its start were read from the released files; nobody has run it with vi-bench yet.",
+  "exe": "victory.exe",
+  "settings": {
+    "output": {
+      "env": {
+        "{P}_RESOLUTION": "{value}"
+      }
+    },
+    "upscaling": {
+      "values": {
+        "quality": {
+          "{P}_UPSCALER_SCALE": "0.6666667"
+        }
+      }
+    },
+    "upscaler": {
+      "env": {
+        "{P}_UPSCALER": "{value}"
+      }
+    },
+    "frame_generation": {
+      "env": {
+        "{P}_FRAME_GENERATION": "{value}"
+      }
+    },
+    "hdr": {
+      "values": {
+        "off": {
+          "{P}_HDR": "0"
+        }
+      }
+    },
+    "overlay": {
+      "values": {
+        "on": {
+          "{P}_PERF_OVERLAY": "mini"
+        }
+      }
+    },
+    "frame_rate": {
+      "values": {
+        "max": {
+          "{P}_FRAME_RATE": "60"
+        }
+      }
+    },
+    "rt": {
+      "values": {
+        "on": {
+          "{P}_RT": "1"
+        },
+        "off": {
+          "{P}_RT": "0"
+        }
+      }
+    }
+  }
+}

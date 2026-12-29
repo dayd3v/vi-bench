@@ -1,0 +1,53 @@
+{
+  "schema": "vi-bench.family/1",
+  "id": "suspect-native",
+  "extends": "darner",
+  "title": "Suspect Native",
+  "prefix": "SUSPECT_NATIVE",
+  "exe": "suspect-native.exe",
+  "vise_loader": "winmm.dll",
+  "note": "Like Darner, the exe makes the game's Windows program in its folder and starts it. It takes no xinput1_4.dll beside it, but a winmm.dll.",
+  "launch": {
+    "env": {
+      "{P}_LOG": "info",
+      "{P}_HOME": "{runner}\\vi-bench\\home",
+      "{P}_DLSS_PATH": "{runner}\\dlss",
+      "{P}_FSR_PATH": "{runner}\\fsr",
+      "{P}_STREAMLINE_DIR": "{runner}\\streamline",
+      "{P}_UPDATE_CHECK": "0",
+      "{P}_NV_HEAP_OFFER": "0",
+      "{P}_ADVISOR_FIRST": "0"
+    },
+    "saves": [
+      "{runner}\\data",
+      "{runner}\\..\\data",
+      "{runner}\\home\\data",
+      "{local}\\suspect-native\\data"
+    ]
+  },
+  "settings": {
+    "rt": {
+      "note": "On unless told otherwise.",
+      "values": {
+        "on": {
+          "{P}_MENU_RT": "hardware"
+        },
+        "off": {
+          "{P}_MENU_RT": "off"
+        }
+      }
+    }
+  },
+  "keep": [
+    "_DIR",
+    "_PATH",
+    "_LOG",
+    "_GAME_LANGUAGE",
+    "_LANGUAGE",
+    "_BINDINGS",
+    "_UPDATE_CHECK",
+    "_NV_HEAP_OFFER",
+    "_ADVISOR_FIRST",
+    "_HOME"
+  ]
+}

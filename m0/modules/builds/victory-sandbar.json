@@ -1,0 +1,8 @@
+{
+  "schema": "vi-bench.build/1",
+  "id": "victory-sandbar",
+  "family": "victory",
+  "status": "untested",
+  "note": "Its own start (`play`) drops variables, so vi-bench uses `run`. Its variables and its start were read from the released files; nobody has run it with vi-bench yet.",
+  "exe": "victory.exe"
+}

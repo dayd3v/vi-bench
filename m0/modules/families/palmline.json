@@ -1,0 +1,24 @@
+{
+  "schema": "vi-bench.family/1",
+  "id": "palmline",
+  "extends": "larp",
+  "title": "Palmline",
+  "prefix": "PALMLINE",
+  "exe": "palmline.exe",
+  "launch": {
+    "saves": [
+      "{runner}\\data",
+      "{runner}\\..\\data",
+      "{local}\\palmline\\data"
+    ]
+  },
+  "settings": {
+    "rt": {
+      "note": "No switch for it: always on.",
+      "values": {
+        "on": {},
+        "off": null
+      }
+    }
+  }
+}

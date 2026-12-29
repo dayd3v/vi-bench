@@ -1,0 +1,41 @@
+{
+  "schema": "vi-bench.launcher/1",
+  "id": "americaslauncher",
+  "title": "AmericasLauncher",
+  "note": "{home} is %LOCALAPPDATA%, or the LauncherData folder beside a portable copy. Only read, never changed.",
+  "portable": "LauncherData",
+  "config": "{home}\\AmericasLauncher\\config.json",
+  "game": [{"key": "GameFolder"}, {"key": "GameExe"}],
+  "builds": [
+    {"key": "CnfFolder", "else": "{home}\\CNF-Larp"},
+    {"key": "CnfCommunityFolder", "else": "{home}\\CNF-Larp-Community"},
+    {"key": "CnfAmdFolder", "else": "{home}\\CNF-Larp-AMD"},
+    {"else": "{home}\\gimzzylarp"},
+    {"key": "VodkaInstallDir", "else": "{home}\\vodka", "lab": "vodka"},
+    {"key": "VodkaContinuedDir", "else": "{home}\\vodka-continued", "lab": "vodka-continued"},
+    {"key": "LmbDir", "else": "{home}\\larp-more-better", "lab": "larp-more-better"},
+    {"else": "{home}\\tequila-n", "lab": "recompdev-tequila"},
+    {"else": "{home}\\coroq", "lab": "coroq"},
+    {"key": "MiniXsLinkedDir", "lab": "minixs"},
+    {"key": "MiniXsFolder", "sub": "minixs", "else": "{home}", "lab": "minixs"},
+    {"else": "{home}\\VIctoryBogdy", "lab": "victory-bogdy"},
+    {"else": "{home}\\victory-bogdy-n", "lab": "victory-bogdy"},
+    {"key": "FoxHoundFolder", "else": "{home}\\AmericasLauncher\\foxhound", "lab": "foxhound"},
+    {"key": "DarnerFolder", "depth": 0},
+    {"key": "ReVIctoryFolder", "depth": 0},
+    {"key": "GameFolder", "depth": 0},
+    {"key": "CustomRunnersDir", "else": "{home}\\AmericasLauncher", "sub": "releases\\*"},
+    {"key": "CustomRunnersDir", "else": "{home}\\AmericasLauncher", "sub": "sources\\*"},
+    {"key": "LinkedRunners", "depth": 0}
+  ],
+  "saves": [
+    {"key": "VodkaRoot"},
+    {"else": "{home}\\darner\\data"},
+    {"else": "{home}\\larp\\data"},
+    {"else": "{roaming}\\app.vglalala.vodka-rdna\\data"},
+    {"else": "{roaming}\\app.vglalala.vodka-rdna"},
+    {"else": "{roaming}\\app.kovak\\data"},
+    {"else": "{roaming}\\app.kovak"}
+  ],
+  "release": {"file": ".al-release.txt", "version": "tag", "url": "url"}
+}

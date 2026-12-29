@@ -1,0 +1,18 @@
+{
+  "schema": "vi-bench.build/1",
+  "id": "vicecore",
+  "family": "larp",
+  "status": "untested",
+  "note": "The build's folder is bin. Its variables and its start were read from the released files; nobody has run it with vi-bench yet.",
+  "exe": "vicecore.exe",
+  "settings": {
+    "rt": {
+      "values": {
+        "on": {},
+        "off": {
+          "{P}_NO_HOST_RT": "1"
+        }
+      }
+    }
+  }
+}

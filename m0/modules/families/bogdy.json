@@ -1,0 +1,23 @@
+{
+  "schema": "vi-bench.family/1",
+  "id": "bogdy",
+  "extends": "larp",
+  "title": "VIctory Bogdy",
+  "prefix": "BOGDY",
+  "launch": {
+    "game": [{"file": "{local}\\VIctoryBogdy\\launcher\\config.json", "key": "game_dir"}],
+    "saves": ["{local}\\VIctoryBogdy\\data"]
+  },
+  "settings": {
+    "rt": {
+      "values": {
+        "on": {
+          "{P}_RT": "hardware"
+        },
+        "off": {
+          "{P}_RT": "off"
+        }
+      }
+    }
+  }
+}

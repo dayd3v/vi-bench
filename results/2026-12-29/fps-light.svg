@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 664" width="920" height="664" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif"><title>Average fps and 1% low of eleven builds</title><rect width="920" height="664" rx="8" fill="#ffffff"/><text x="24" y="38" font-size="20" fill="#191919" text-anchor="start" font-weight="600">Average fps and 1% low</text>
+<text x="24" y="60" font-size="14" fill="#666666" text-anchor="start" font-weight="400">Mean of ten measurements in eight scenes. Longer bars are better.</text>
+<text x="24" y="646" font-size="12" fill="#666666" text-anchor="start" font-weight="400">vi-bench, 29 December 2026. NVIDIA GeForce RTX 3090, AMD Ryzen 9 5950X. 4K with DLSS Quality, ray tracing on.</text>
+<rect x="24" y="79" width="12" height="12" rx="3" fill="#257de0"/>
+<text x="43" y="90" font-size="13" fill="#666666" text-anchor="start" font-weight="400">Average fps</text>
+<rect x="144" y="79" width="12" height="12" rx="3" fill="#84b9f3"/>
+<text x="163" y="90" font-size="13" fill="#666666" text-anchor="start" font-weight="400">1% low</text>
+<line x1="250" y1="112" x2="250" y2="602" stroke="#c2c2c2" stroke-width="1.0"/>
+<text x="250" y="620" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">0</text>
+<line x1="382.444" y1="112" x2="382.444" y2="602" stroke="#e7e7e7" stroke-width="1.0"/>
+<text x="382.444" y="620" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">10</text>
+<line x1="514.889" y1="112" x2="514.889" y2="602" stroke="#e7e7e7" stroke-width="1.0"/>
+<text x="514.889" y="620" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">20</text>
+<line x1="647.333" y1="112" x2="647.333" y2="602" stroke="#e7e7e7" stroke-width="1.0"/>
+<text x="647.333" y="620" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">30</text>
+<line x1="779.778" y1="112" x2="779.778" y2="602" stroke="#e7e7e7" stroke-width="1.0"/>
+<text x="779.778" y="620" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">40</text>
+<text x="24" y="141" font-size="14" fill="#191919" text-anchor="start" font-weight="600">Tequila<tspan dx="6" font-weight="400" font-size="12" fill="#666666">0.8.1 native</tspan></text>
+<path d="M250 122h549.6a4 4 0 0 1 4 4v9a4 4 0 0 1 -4 4h-549.6z" fill="#257de0"/>
+<path d="M250 141h372.1a4 4 0 0 1 4 4v3a4 4 0 0 1 -4 4h-372.1z" fill="#84b9f3"/>
+<text x="811.618" y="136" font-size="14" fill="#191919" text-anchor="start" font-weight="600">41.8</text>
+<text x="634.142" y="151" font-size="12" fill="#666666" text-anchor="start" font-weight="400">28.4</text>
+<text x="24" y="185" font-size="14" fill="#191919" text-anchor="start" font-weight="600">Suspect Native<tspan dx="6" font-weight="400" font-size="12" fill="#666666">3.0.1</tspan></text>
+<path d="M250 166h533.7a4 4 0 0 1 4 4v9a4 4 0 0 1 -4 4h-533.7z" fill="#257de0"/>
+<path d="M250 185h370.8a4 4 0 0 1 4 4v3a4 4 0 0 1 -4 4h-370.8z" fill="#84b9f3"/>
+<text x="795.724" y="180" font-size="14" fill="#191919" text-anchor="start" font-weight="600">40.6</text>
+<text x="632.818" y="195" font-size="12" fill="#666666" text-anchor="start" font-weight="400">28.3</text>
+<text x="24" y="229" font-size="14" fill="#191919" text-anchor="start" font-weight="600">Darner<tspan dx="6" font-weight="400" font-size="12" fill="#666666">2026.12.26.01</tspan></text>
+<path d="M250 210h532.4a4 4 0 0 1 4 4v9a4 4 0 0 1 -4 4h-532.4z" fill="#257de0"/>
+<path d="M250 229h389.4a4 4 0 0 1 4 4v3a4 4 0 0 1 -4 4h-389.4z" fill="#84b9f3"/>
+<text x="794.4" y="224" font-size="14" fill="#191919" text-anchor="start" font-weight="600">40.5</text>
+<text x="651.36" y="239" font-size="12" fill="#666666" text-anchor="start" font-weight="400">29.7</text>
+<text x="24" y="273" font-size="14" fill="#191919" text-anchor="start" font-weight="600">VIctory Bogdy NVIDIA<tspan dx="6" font-weight="400" font-size="12" fill="#666666">1.1.0</tspan></text>
+<path d="M250 254h520.5a4 4 0 0 1 4 4v9a4 4 0 0 1 -4 4h-520.5z" fill="#257de0"/>
+<path d="M250 273h365.5a4 4 0 0 1 4 4v3a4 4 0 0 1 -4 4h-365.5z" fill="#84b9f3"/>
+<text x="782.48" y="268" font-size="14" fill="#191919" text-anchor="start" font-weight="600">39.6</text>
+<text x="627.52" y="283" font-size="12" fill="#666666" text-anchor="start" font-weight="400">27.9</text>
+<text x="24" y="317" font-size="14" fill="#191919" text-anchor="start" font-weight="600">larp-more-better<tspan dx="6" font-weight="400" font-size="12" fill="#666666">0.9.1</tspan></text>
+<path d="M250 298h508.6a4 4 0 0 1 4 4v9a4 4 0 0 1 -4 4h-508.6z" fill="#257de0"/>
+<path d="M250 317h417.2a4 4 0 0 1 4 4v3a4 4 0 0 1 -4 4h-417.2z" fill="#84b9f3"/>
+<text x="770.56" y="312" font-size="14" fill="#191919" text-anchor="start" font-weight="600">38.7</text>
+<text x="679.173" y="327" font-size="12" fill="#666666" text-anchor="start" font-weight="400">31.8</text>
+<text x="24" y="361" font-size="14" fill="#191919" text-anchor="start" font-weight="600">VODKA<tspan dx="6" font-weight="400" font-size="12" fill="#666666">0.9.1</tspan></text>
+<path d="M250 342h501.9a4 4 0 0 1 4 4v9a4 4 0 0 1 -4 4h-501.9z" fill="#257de0"/>
+<path d="M250 361h393.3a4 4 0 0 1 4 4v3a4 4 0 0 1 -4 4h-393.3z" fill="#84b9f3"/>
+<text x="763.938" y="356" font-size="14" fill="#191919" text-anchor="start" font-weight="600">38.2</text>
+<text x="655.333" y="371" font-size="12" fill="#666666" text-anchor="start" font-weight="400">30.0</text>
+<text x="24" y="405" font-size="14" fill="#191919" text-anchor="start" font-weight="600">Suspect Classic<tspan dx="6" font-weight="400" font-size="12" fill="#666666">3.0.0</tspan></text>
+<path d="M250 386h482.1a4 4 0 0 1 4 4v9a4 4 0 0 1 -4 4h-482.1z" fill="#257de0"/>
+<path d="M250 405h376.1a4 4 0 0 1 4 4v3a4 4 0 0 1 -4 4h-376.1z" fill="#84b9f3"/>
+<text x="744.071" y="400" font-size="14" fill="#191919" text-anchor="start" font-weight="600">36.7</text>
+<text x="638.116" y="415" font-size="12" fill="#666666" text-anchor="start" font-weight="400">28.7</text>
+<text x="24" y="449" font-size="14" fill="#191919" text-anchor="start" font-weight="600">VCRR<tspan dx="6" font-weight="400" font-size="12" fill="#666666">0.6.1</tspan></text>
+<path d="M250 430h463.5a4 4 0 0 1 4 4v9a4 4 0 0 1 -4 4h-463.5z" fill="#257de0"/>
+<path d="M250 449h396.0a4 4 0 0 1 4 4v3a4 4 0 0 1 -4 4h-396.0z" fill="#84b9f3"/>
+<text x="725.529" y="444" font-size="14" fill="#191919" text-anchor="start" font-weight="600">35.3</text>
+<text x="657.982" y="459" font-size="12" fill="#666666" text-anchor="start" font-weight="400">30.2</text>
+<text x="24" y="493" font-size="14" fill="#191919" text-anchor="start" font-weight="600">Coroq<tspan dx="6" font-weight="400" font-size="12" fill="#666666">1.5.1</tspan></text>
+<path d="M250 474h456.9a4 4 0 0 1 4 4v9a4 4 0 0 1 -4 4h-456.9z" fill="#257de0"/>
+<path d="M250 493h396.0a4 4 0 0 1 4 4v3a4 4 0 0 1 -4 4h-396.0z" fill="#84b9f3"/>
+<text x="718.907" y="488" font-size="14" fill="#191919" text-anchor="start" font-weight="600">34.8</text>
+<text x="657.982" y="503" font-size="12" fill="#666666" text-anchor="start" font-weight="400">30.2</text>
+<text x="24" y="537" font-size="14" fill="#191919" text-anchor="start" font-weight="600">DarlingLucia<tspan dx="6" font-weight="400" font-size="12" fill="#666666">2.5.7</tspan></text>
+<path d="M250 518h385.4a4 4 0 0 1 4 4v9a4 4 0 0 1 -4 4h-385.4z" fill="#257de0"/>
+<path d="M250 537h247.6a4 4 0 0 1 4 4v3a4 4 0 0 1 -4 4h-247.6z" fill="#84b9f3"/>
+<text x="647.387" y="532" font-size="14" fill="#191919" text-anchor="start" font-weight="600">29.4</text>
+<text x="509.644" y="547" font-size="12" fill="#666666" text-anchor="start" font-weight="400">19.0</text>
+<text x="24" y="581" font-size="14" fill="#191919" text-anchor="start" font-weight="600">Kestrel-Next<tspan dx="6" font-weight="400" font-size="12" fill="#666666">0.40.0 Classic</tspan></text>
+<path d="M250 562h294.0a4 4 0 0 1 4 4v9a4 4 0 0 1 -4 4h-294.0z" fill="#257de0"/>
+<path d="M250 581h200.0a4 4 0 0 1 4 4v3a4 4 0 0 1 -4 4h-200.0z" fill="#84b9f3"/>
+<text x="556" y="576" font-size="14" fill="#191919" text-anchor="start" font-weight="600">22.5</text>
+<text x="461.964" y="591" font-size="12" fill="#666666" text-anchor="start" font-weight="400">15.4</text></svg>

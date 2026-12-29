@@ -1,0 +1,50 @@
+{
+  "schema": "vi-bench.family/1",
+  "id": "ctavi",
+  "extends": "larp",
+  "title": "ctavi",
+  "prefix": "CTAVI",
+  "exe": "ctavi.exe",
+  "frame_cap": 30,
+  "note": "As the older VIctory builds.",
+  "launch": {
+    "saves": [
+      "{runner}\\data",
+      "{runner}\\..\\data",
+      "{local}\\ctavi\\data"
+    ]
+  },
+  "settings": {
+    "output": {
+      "note": "The console's own output is 4K.",
+      "values": {
+        "3840x2160": {}
+      }
+    },
+    "upscaling": null,
+    "upscaler": null,
+    "frame_generation": {
+      "note": "Off unless asked for.",
+      "values": {
+        "off": {}
+      }
+    },
+    "hdr": {
+      "note": "Off unless asked for.",
+      "values": {
+        "off": {}
+      }
+    },
+    "overlay": null,
+    "frame_rate": null,
+    "rt": {
+      "note": "Without the variable the rays are traced in shaders, which isn't off.",
+      "values": {
+        "on": {
+          "{P}_HW_RT": "1"
+        },
+        "off": null
+      }
+    }
+  }
+}

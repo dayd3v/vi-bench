@@ -1,0 +1,23 @@
+{
+  "schema": "vi-bench.family/1",
+  "id": "clancy",
+  "extends": "larp",
+  "title": "Clancy",
+  "prefix": "CLANCY",
+  "launch": {
+    "saves": [
+      "{runner}\\data",
+      "{runner}\\..\\data",
+      "{local}\\clancy\\data"
+    ]
+  },
+  "settings": {
+    "rt": {
+      "note": "No switch for it: always on.",
+      "values": {
+        "on": {},
+        "off": null
+      }
+    }
+  }
+}

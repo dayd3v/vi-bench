@@ -1,0 +1,24 @@
+{
+  "schema": "vi-bench.family/1",
+  "id": "vcrr",
+  "extends": "larp",
+  "title": "VCRR",
+  "prefix": "VCRR",
+  "exe": "vcrr.exe",
+  "launch": {
+    "saves": [
+      "{runner}\\data",
+      "{runner}\\..\\data",
+      "{local}\\vcrr\\data"
+    ]
+  },
+  "settings": {
+    "rt": {
+      "note": "No switch for it: always on.",
+      "values": {
+        "on": {},
+        "off": null
+      }
+    }
+  }
+}

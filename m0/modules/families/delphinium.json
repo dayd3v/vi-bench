@@ -1,0 +1,36 @@
+{
+  "schema": "vi-bench.family/1",
+  "id": "delphinium",
+  "extends": "larp",
+  "title": "Delphinium",
+  "prefix": "DELPHINIUM",
+  "exe": "delphinium.exe",
+  "launch": {
+    "saves": [
+      "{runner}\\data",
+      "{runner}\\..\\data",
+      "{local}\\delphinium\\data"
+    ]
+  },
+  "settings": {
+    "upscaling": null,
+    "upscaler": null,
+    "frame_generation": {
+      "values": {
+        "off": {}
+      }
+    },
+    "hdr": {
+      "values": {
+        "off": {}
+      }
+    },
+    "rt": {
+      "note": "No switch for it: always on.",
+      "values": {
+        "on": {},
+        "off": null
+      }
+    }
+  }
+}

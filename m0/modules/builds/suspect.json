@@ -1,0 +1,12 @@
+{
+  "schema": "vi-bench.build/1",
+  "id": "suspect",
+  "family": "suspect",
+  "status": "works",
+  "tested": "2026-12-29",
+  "version": "3.0.0",
+  "note": "Full runs passed. Needs VISE 1.1.0: 0.5.0 crashes it at the start. The first start compiles shaders for a quarter of an hour or more.",
+  "timeouts": {
+    "world_s": 10800
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "schema": "vi-bench.build/1",
+  "id": "coroq",
+  "family": "coroq",
+  "status": "works",
+  "tested": "2026-12-29",
+  "version": "1.5.1",
+  "note": "The build's folder is native. Full runs passed with 2 GB of shader memory; with the driver's default it lost the graphics card once.",
+  "exe": "coroq-engine.exe"
+}

@@ -1,0 +1,22 @@
+{
+  "schema": "vi-bench.family/1",
+  "id": "kestrel",
+  "extends": "larp",
+  "title": "Kestrel-Next",
+  "prefix": "KN",
+  "launch": {
+    "game": [{"file": "{runner}\\game_dir.txt"}, {"file": "{runner}\\..\\game_dir.txt"}]
+  },
+  "settings": {
+    "rt": {
+      "values": {
+        "on": {
+          "{P}_RT": "1"
+        },
+        "off": {
+          "{P}_RT": "0"
+        }
+      }
+    }
+  }
+}

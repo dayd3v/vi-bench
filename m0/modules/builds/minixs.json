@@ -1,0 +1,9 @@
+{
+  "schema": "vi-bench.build/1",
+  "id": "minixs",
+  "family": "larp",
+  "status": "works",
+  "tested": "2026-12-14",
+  "version": "v2.2.1",
+  "note": "Ships as a bare MiniXS.exe; needs DLSS DLLs copied into dlss\\."
+}

@@ -1,0 +1,19 @@
+{
+  "schema": "vi-bench.build/1",
+  "id": "victoryx",
+  "family": "victoryx",
+  "status": "partial",
+  "tested": "2026-12-14",
+  "version": "dev-2026.12.14-115-08db89f",
+  "note": "Runs. Max fps 30.0 hints at a 30 fps cap: VICTORYX_FRAME_RATE to check.",
+  "settings": {
+    "upscaling": {
+      "note": "Tested with the word, not with the number the others take.",
+      "values": {
+        "quality": {
+          "{P}_UPSCALER_SCALE": "quality"
+        }
+      }
+    }
+  }
+}

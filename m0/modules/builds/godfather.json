@@ -1,0 +1,7 @@
+{
+  "schema": "vi-bench.build/1",
+  "id": "godfather",
+  "family": "godfather",
+  "status": "untested",
+  "note": "Its variables and its start were read from the released files; nobody has run it with vi-bench yet."
+}

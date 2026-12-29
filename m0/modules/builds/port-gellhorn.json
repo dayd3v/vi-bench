@@ -1,0 +1,7 @@
+{
+  "schema": "vi-bench.build/1",
+  "id": "port-gellhorn",
+  "family": "larp",
+  "status": "unsupported",
+  "note": "Not a runner: a program that builds one on the PC and starts it. VISE can't load into it."
+}

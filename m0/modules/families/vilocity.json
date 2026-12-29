@@ -1,0 +1,24 @@
+{
+  "schema": "vi-bench.family/1",
+  "id": "vilocity",
+  "extends": "larp",
+  "title": "Vilocity",
+  "prefix": "VILOCITY",
+  "exe": "vilocity-engine.exe",
+  "launch": {
+    "saves": [
+      "{runner}\\data",
+      "{runner}\\..\\data",
+      "{local}\\vilocity\\data"
+    ]
+  },
+  "settings": {
+    "rt": {
+      "note": "No switch for it: always on.",
+      "values": {
+        "on": {},
+        "off": null
+      }
+    }
+  }
+}

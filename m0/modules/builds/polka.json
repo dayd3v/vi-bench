@@ -1,0 +1,8 @@
+{
+  "schema": "vi-bench.build/1",
+  "id": "polka",
+  "family": "darner",
+  "status": "untested",
+  "note": "Start it once with its own launcher first: that makes the shader pack from the game's files. Its variables and its start were read from the released files; nobody has run it with vi-bench yet.",
+  "exe": "polka-core.exe"
+}

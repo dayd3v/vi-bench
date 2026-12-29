@@ -1,0 +1,12 @@
+{
+  "schema": "vi-bench.build/1",
+  "id": "darner",
+  "family": "darner",
+  "status": "works",
+  "tested": "2026-12-29",
+  "version": "2026.12.26.01",
+  "note": "Full runs passed.",
+  "timeouts": {
+    "world_s": 10800
+  }
+}

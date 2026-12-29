@@ -1,0 +1,57 @@
+{
+  "schema": "vi-bench.family/1",
+  "id": "darner",
+  "extends": "larp",
+  "title": "Darner",
+  "prefix": "DARNER",
+  "exe": "darner.exe",
+  "note": "The exe makes a Windows program in its folder native from the player's files and starts it; the game is that child process.",
+  "launch": {
+    "pad": "keyboard",
+    "env": {
+      "{P}_LOG": "info",
+      "{P}_DLSS_PATH": "{runner}\\dlss",
+      "{P}_FSR_PATH": "{runner}\\fsr",
+      "{P}_STREAMLINE_DIR": "{runner}\\streamline",
+      "{P}_UPDATE_CHECK": "0",
+      "{P}_NV_HEAP_OFFER": "0",
+      "{P}_ADVISOR_FIRST": "0"
+    },
+    "saves": [
+      "{runner}\\data",
+      "{runner}\\..\\data",
+      "{local}\\darner\\data"
+    ]
+  },
+  "settings": {
+    "upscaling": {
+      "values": {
+        "quality": {
+          "{P}_UPSCALER_SCALE": "quality"
+        }
+      }
+    },
+    "rt": {
+      "note": "On unless told otherwise.",
+      "values": {
+        "on": {
+          "{P}_RAY_TRACING": "hardware"
+        },
+        "off": {
+          "{P}_RAY_TRACING": "off"
+        }
+      }
+    }
+  },
+  "keep": [
+    "_DIR",
+    "_PATH",
+    "_LOG",
+    "_GAME_LANGUAGE",
+    "_LANGUAGE",
+    "_BINDINGS",
+    "_UPDATE_CHECK",
+    "_NV_HEAP_OFFER",
+    "_ADVISOR_FIRST"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "schema": "vi-bench.build/1",
+  "id": "kestrel-next",
+  "family": "kestrel",
+  "status": "works",
+  "tested": "2026-12-29",
+  "version": "0.40.0",
+  "note": "The build's folder is bin: that is its Classic version, the native one is untried. Full runs passed. The first start compiles shaders for 25 minutes or more.",
+  "exe": "kestrel-next.exe",
+  "timeouts": {
+    "world_s": 10800
+  }
+}

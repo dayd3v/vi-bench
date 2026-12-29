@@ -1,0 +1,68 @@
+{
+  "schema": "vi-bench.family/1",
+  "id": "kelvaroq",
+  "extends": "larp",
+  "title": "Kelvaroq",
+  "prefix": "KELVAROQ",
+  "note": "The runner is native\\kelvaroq-engine.exe in the package's bin folder; that native folder is the build's folder.",
+  "launch": {
+    "env": {
+      "{P}_LOG": "info",
+      "{P}_SHADER_REPLACE": "{runner}\\shader-replace",
+      "{P}_DLSS_PATH": "{runner}\\streamline",
+      "{P}_STREAMLINE_DIR": "{runner}\\streamline",
+      "{P}_FSR_PATH": "{runner}\\fsr",
+      "{P}_XESS_PATH": "{runner}\\xess",
+      "{P}_GRAPHICS_FILE": "{runner}\\vi-bench\\graphics.json",
+      "{P}_SETTINGS": "{runner}\\vi-bench\\overlay.toml",
+      "{P}_ALLOCATOR": "system",
+      "{P}_PIPELINE_SHARE": "0",
+      "{P}_AUTO_SEND": "0",
+      "{P}_VRAM_SPILL": "0"
+    },
+    "game": [
+      "{runner}\\..\\..\\..\\..\\game"
+    ],
+    "saves": [
+      "{local}\\kelvaroq\\data",
+      "{roaming}\\Kelvaroq\\data"
+    ],
+    "pad": "xinput"
+  },
+  "settings": {
+    "overlay": {
+      "values": {
+        "on": {
+          "{P}_PERF_OVERLAY": "1"
+        }
+      }
+    },
+    "rt": {
+      "note": "Ray tracing is on unless the device's tier is capped at 0.",
+      "values": {
+        "on": {
+          "{P}_RT_TIER": "auto"
+        },
+        "off": {
+          "{P}_RT_TIER": "0"
+        }
+      }
+    }
+  },
+  "keep": [
+    "_DIR",
+    "_PATH",
+    "_SHADER_REPLACE",
+    "_LOG",
+    "_GAME_LANGUAGE",
+    "_LANGUAGE",
+    "_OWNED",
+    "_BINDINGS",
+    "_GRAPHICS_FILE",
+    "_SETTINGS",
+    "_ALLOCATOR",
+    "_PIPELINE_SHARE",
+    "_AUTO_SEND",
+    "_VRAM_SPILL"
+  ]
+}

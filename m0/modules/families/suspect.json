@@ -1,0 +1,54 @@
+{
+  "schema": "vi-bench.family/1",
+  "id": "suspect",
+  "extends": "larp",
+  "title": "Suspect",
+  "prefix": "SUSPECT",
+  "exe": "suspect-classic.exe",
+  "launch": {
+    "env": {
+      "{P}_LOG": "info",
+      "{P}_HOME": "{runner}\\vi-bench\\home",
+      "{P}_SHADER_REPLACE": "{runner}\\shader-replace",
+      "{P}_DLSS_PATH": "{runner}\\dlss",
+      "{P}_FSR_PATH": "{runner}\\fsr",
+      "{P}_XESS_PATH": "{runner}\\xess",
+      "{P}_STREAMLINE_DIR": "{runner}\\streamline"
+    },
+    "saves": [
+      "{runner}\\data",
+      "{runner}\\..\\data",
+      "{local}\\suspect\\data"
+    ]
+  },
+  "settings": {
+    "output": {
+      "note": "Without the second one it plays in a window with a title bar.",
+      "env": {
+        "{P}_RESOLUTION": "{value}",
+        "{P}_DISPLAY_MODE": "borderless"
+      }
+    },
+    "rt": {
+      "values": {
+        "on": {
+          "{P}_RT": "hardware"
+        },
+        "off": {
+          "{P}_RT": "off"
+        }
+      }
+    }
+  },
+  "keep": [
+    "_DIR",
+    "_PATH",
+    "_SHADER_REPLACE",
+    "_LOG",
+    "_GAME_LANGUAGE",
+    "_LANGUAGE",
+    "_OWNED",
+    "_BINDINGS",
+    "_HOME"
+  ]
+}

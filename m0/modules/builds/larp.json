@@ -1,0 +1,19 @@
+{
+  "schema": "vi-bench.build/1",
+  "id": "larp",
+  "family": "larp",
+  "status": "works",
+  "tested": "2026-12-14",
+  "version": "v1.2.4.1-zyanth",
+  "note": "Smoothlarp. Its shader queue was empty before the scenes started (checked in the log, 2026-12-15).",
+  "settings": {
+    "upscaling": {
+      "note": "Tested with the word, not with the number the others take.",
+      "values": {
+        "quality": {
+          "{P}_UPSCALER_SCALE": "quality"
+        }
+      }
+    }
+  }
+}

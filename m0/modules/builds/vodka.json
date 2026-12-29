@@ -1,0 +1,9 @@
+{
+  "schema": "vi-bench.build/1",
+  "id": "vodka",
+  "family": "larp",
+  "status": "works",
+  "tested": "2026-12-29",
+  "version": "0.9.1",
+  "note": "The build vi-bench was developed on."
+}
