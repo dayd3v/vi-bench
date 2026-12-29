@@ -15,6 +15,8 @@ I measured eleven builds on the same PC on 29 December 2026, at 4K with DLSS Qua
 > [!IMPORTANT]
 > These numbers only apply to NVIDIA cards on Windows. Most builds are optimised for either NVIDIA or AMD, so the order can look completely different on an AMD card or on Linux. If you want a build that runs well on your PC, the safest bet is one whose creator has similar hardware to yours.
 
+Is a build missing, or is there a newer version you'd like to see compared? [Open an issue](https://github.com/dayd3v/vi-bench/issues/new) with the name and version of the build, and I'll try to add it.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="results/2026-12-29/fps-dark.svg">
   <img alt="Bar chart of average fps and 1% low for eleven builds. Tequila leads with 41.8 fps, Kestrel-Next is last with 22.5." src="results/2026-12-29/fps-light.svg" width="920">
