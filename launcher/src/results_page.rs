@@ -577,7 +577,7 @@ impl App {
 /// The two kinds of scenes, the ones that count toward the average first.
 const SCENES: [(&str, &str, bool); 2] = [
     ("Gameplay scenes", "These count toward the average.", true),
-    ("Test scenes", "Empty streets and slow motion. They show the graphics card's work more exactly, and don't count toward the average.", false),
+    ("Test scenes", "Empty streets, slow motion and the synthetic scenes. They show one kind of work more exactly, and don't count toward the average.", false),
 ];
 
 fn dec(v: &Value, places: usize) -> String {
@@ -628,6 +628,7 @@ fn warnings(j: &Joined) -> Vec<(Tone, String)> {
             ("invalid", "Left out in at least one run, because a check failed"),
             ("few_frames", "Left out in at least one run, because there were hardly any frames"),
             ("unsteady", "The frame times were not steady yet when measuring began"),
+            ("input", "Someone used the keyboard or mouse during these scenes, which can change the result"),
         ] {
             let s = scenes(k);
             if !s.is_empty() {
@@ -637,6 +638,9 @@ fn warnings(j: &Joined) -> Vec<(Tone, String)> {
         if let (Some(n), Some(ms)) = (e["standstills"]["count"].as_u64(), e["standstills"]["longest_ms"].as_f64()) {
             say(Tone::Warn, format!("The game stood still {n} times (up to {:.1} s), most likely to compile shaders. Run it again, and don't use these numbers.", ms / 1000.0));
         }
+        for t in ["capped", "shader_waits"].iter().filter_map(|k| e[*k].as_str()) {
+            say(Tone::Warn, format!("{}.", sentence(t).trim_end_matches('.')));
+        }
         let one_each = j.lines.len() > 1 && j.lines.iter().flat_map(|l| &l.phases).all(|p| p["runs"].as_u64() == Some(1));
         if let Some(x) = e["clock_gap_pct"].as_f64().filter(|x| one_each && *x > 2.0) {
             say(Tone::Warn, format!("The graphics card's clock differed by up to {x:.0} % between the runs, as it does when the first one starts on a cool card. Repeat the runs before you compare."));
@@ -645,11 +649,18 @@ fn warnings(j: &Joined) -> Vec<(Tone, String)> {
         if !others.is_empty() {
             say(Tone::Warn, format!("Other programs used the GPU while measuring, so the fps may be too low: {}.", others.join(", ")));
         }
+        let loud = words(&e["other_cpu"]);
+        if !loud.is_empty() {
+            say(Tone::Warn, format!("Other programs kept the processor busy while measuring, which can lower the 1 % low and cause stutters: {}.", loud.join(", ")));
+        }
         for p in words(&e["settings_problems"]) {
             say(Tone::Warn, format!("Check the settings: {}.", p.trim_end_matches('.')));
         }
         if let Some(m) = e["shader_memory_mib"].as_u64().filter(|m| *m < 2048) {
             say(Tone::Warn, format!("Run with {m} MB of shader memory instead of 2 GB: the build may lose the graphics card. vi-bench asks for it at the next start."));
+        }
+        if e["in_game_frames"].as_bool() == Some(true) {
+            say(Tone::Quiet, "The frame times come from inside the game, because Windows or another program blocked PresentMon. There are no GPU times and no frame-time log.".to_owned());
         }
         if let Some(t) = e["hot"]["temp_c"].as_f64() {
             say(Tone::Quiet, format!("The graphics card was at its temperature limit ({t:.0} °C) and ran a little slower for it."));
@@ -718,10 +729,15 @@ mod tests {
         let e = |g: &str, runs: u64| json!({"session": "s", "group": g, "variants": [{"name": g, "build": g}], "reports": [],
             "phases": [{"variant": g, "phase": "water.populated", "runs": runs, "fps_avg": 30.0}], "clock_gap_pct": 5.2,
             "few_frames": if g == "one" { json!(["water"]) } else { json!([]) },
+            "other_cpu": if g == "one" { json!(["x.exe (2.0 cores)"]) } else { json!([]) }, "input": ["fast_drive"],
+            "capped": if g == "one" { json!("a frame cap or VSync seems to hold the fps") } else { json!(null) },
+            "shader_waits": if g == "two" { json!("frames waited for shaders 3 times") } else { json!(null) },
             "standstills": if g == "one" { json!({"count": 38, "longest_ms": 1510}) } else { json!(null) }});
         let text = |runs| warnings(&Joined::new("s", vec![e("one", runs), e("two", runs)])).into_iter().map(|w| w.1).collect::<Vec<_>>().join("\n");
         let once = text(1);
         assert!(once.contains("hardly any frames") && once.contains("one: The game stood still 38 times (up to 1.5 s)"), "{once}");
+        assert!(once.contains("one: Other programs kept the processor busy") && once.contains("Someone used the keyboard"), "{once}");
+        assert!(once.contains("one: A frame cap or VSync") && once.contains("two: Frames waited for shaders 3 times."), "{once}");
         assert!(once.contains("differed by up to 5 %"), "{once}");
         assert!(!text(2).contains("differed by up to"), "with repeats the runs even it out");
     }

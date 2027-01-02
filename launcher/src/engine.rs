@@ -1,7 +1,7 @@
 //! Talking to vi-bench's engine (`m0/bench.py`, Python): finding it, one-shot commands that answer with
 //! one JSON line, and a benchmark run whose JSON-lines events arrive on a channel.
 //!
-//! Packaged: `<launcher dir>\engine\bench.py` with `<launcher dir>\engine\python\python.exe`.
+//! In a release: `data\bench.py` with `data\python\python.exe`, both beside the launcher.
 //! From the repository: `m0\bench.py` found above the launcher's folder, with `python` from PATH.
 
 use std::io::{BufRead, BufReader, Write};
@@ -20,8 +20,6 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 pub struct Engine {
     pub python: PathBuf,
     pub bench: PathBuf,
-    /// Where results go; None keeps the engine's default (the repository's m0\sessions).
-    pub sessions: Option<PathBuf>,
     pub packaged: bool,
 }
 
@@ -29,22 +27,16 @@ impl Engine {
     pub fn find() -> Option<Engine> {
         let exe = std::env::current_exe().ok()?;
         let dir = exe.parent()?.to_path_buf();
-        let packaged = dir.join("engine").join("bench.py");
-        if packaged.is_file() {
-            let py = dir.join("engine").join("python").join("python.exe");
-            let docs = std::env::var_os("USERPROFILE").map(|h| PathBuf::from(h).join("Documents").join("vi-bench").join("results"));
-            return Some(Engine {
-                python: if py.is_file() { py } else { PathBuf::from("python") },
-                bench: packaged,
-                sessions: docs,
-                packaged: true,
-            });
+        let data = dir.join("data");
+        if data.join("bench.py").is_file() {
+            let own = data.join("python").join("python.exe");
+            return Some(Engine { python: if own.is_file() { own } else { "python".into() }, bench: data.join("bench.py"), packaged: true });
         }
         let mut d: Option<&Path> = Some(dir.as_path());
         while let Some(p) = d {
             let b = p.join("m0").join("bench.py");
             if b.is_file() {
-                return Some(Engine { python: PathBuf::from("python"), bench: b, sessions: None, packaged: false });
+                return Some(Engine { python: PathBuf::from("python"), bench: b, packaged: false });
             }
             d = p.parent();
         }
@@ -58,9 +50,6 @@ impl Engine {
             c.arg("--events");
         }
         c.args(args);
-        if let Some(s) = &self.sessions {
-            c.env("VIBENCH_SESSIONS", s);
-        }
         c.env("PYTHONIOENCODING", "utf-8");
         c.current_dir(self.bench.parent().unwrap_or(Path::new(".")));
         c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -157,7 +146,7 @@ mod tests {
         // stdout ends first, the reason comes a little later
         let code = "import os, sys, time\nprint('{\"ev\": \"hello\"}', flush=True)\nos.close(1)\ntime.sleep(0.3)\nsys.stderr.write('why\\n')\n";
         std::fs::write(&script, code).unwrap();
-        let engine = Engine { python: "python".into(), bench: script.clone(), sessions: None, packaged: false };
+        let engine = Engine { python: "python".into(), bench: script.clone(), packaged: false };
         let run = engine.start(vec![], || {}).unwrap();
         let mut got = vec![];
         while let Ok(v) = run.rx.recv_timeout(std::time::Duration::from_secs(20)) {

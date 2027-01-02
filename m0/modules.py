@@ -16,9 +16,10 @@ FAMILY_SCHEMA, BUILD_SCHEMA = "vi-bench.family/1", "vi-bench.build/1"
 STATUSES = ("works", "partial", "untested", "unsupported")
 # Every setting the core asks for, with the values it may ask (../AGENTS.md)
 SETTINGS = {"output": ("3840x2160",), "upscaling": ("quality",), "upscaler": ("dlss", "fsr", "xess"),
-            "frame_generation": ("off",), "hdr": ("off",), "overlay": ("on",), "frame_rate": ("max",), "rt": ("on", "off")}
+            "frame_generation": ("off",), "hdr": ("off",), "overlay": ("on",), "frame_rate": ("max",), "rt": ("on", "off"),
+            "picture": ("plain",), "dlss_model": ("K",)}
 LAUNCH_KEYS = {"args", "game_exe", "env", "game", "saves", "pad"}
-LOG_GROUPS = {"compiling": {"dropped", "making"}, "draws": {"time", "draws"}, "refused": {"var", "value"},
+LOG_GROUPS = {"compiling": {"dropped", "making"}, "draws": {"time", "draws"}, "waits": {"time", "ms"}, "refused": {"var", "value"},
               "render": {"render", "output"}}
 FAMILY_KEYS = {"schema", "id", "extends", "title", "prefix", "folders", "settings", "frame_cap", "drop", "keep", "log",
                "close_s", "note", "launch", "exe", "runner_text", "vise_loader"}
@@ -49,7 +50,7 @@ class Family:
         self.log = {k: re.compile(v) for k, v in d.get("log", {}).items()}
         self.close_s = float(d.get("close_s", 10))
         self.runner_text = d.get("runner_text")   # a text the runner holds and its launchers don't
-        self.vise_loader = d.get("vise_loader")   # the name its builds load VISE's proxy by, when not xinput1_4.dll
+        self.vise_loader = d.get("vise_loader")   # the name its builds load the agent or VISE by, when not xinput1_4.dll
         self.exe = d.get("exe")   # the family's runner when a folder has several exes (the largest is not always it)
         if not self.data_dir_env:
             raise ModuleError(f"family {self.id}: no data folder variable, so its runs can't be kept off the player's saves")

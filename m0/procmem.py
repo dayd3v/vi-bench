@@ -15,7 +15,9 @@ import ctypes
 import ctypes.wintypes as wt
 import json
 import re
+import struct
 import sys
+import time
 import winreg
 
 _pdh = ctypes.WinDLL("pdh")
@@ -260,6 +262,68 @@ class GpuLoad:
     def close(self) -> None:
         if self.q:
             _pdh.PdhCloseQuery(self.q)
+
+
+_ntdll = ctypes.WinDLL("ntdll")
+
+
+def cpu_times() -> dict[tuple[int, int], tuple[int, str, int]]:
+    """{(process id, creation time): (parent's id, exe name, CPU time in 100 ns)} of every process, from one call that
+    needs no rights on them (SYSTEM_PROCESS_INFORMATION, 64 bit)."""
+    size = wt.ULONG(1 << 20)
+    while True:
+        buf = ctypes.create_string_buffer(size.value)
+        r = _ntdll.NtQuerySystemInformation(5, buf, size, ctypes.byref(size)) & 0xFFFFFFFF
+        if r != 0xC0000004:   # STATUS_INFO_LENGTH_MISMATCH: more processes than fit
+            break
+        size.value += 1 << 16
+    out, at, base = {}, 0, ctypes.addressof(buf)
+    while r == 0:
+        step, = struct.unpack_from("<I", buf, at)
+        born_, user, kernel, length = struct.unpack_from("<qqqH", buf, at + 32)
+        name, = struct.unpack_from("<Q", buf, at + 64)
+        pid, parent = struct.unpack_from("<QQ", buf, at + 80)
+        inside = base <= name and name + length <= base + len(buf)
+        out[pid, born_] = (parent, ctypes.wstring_at(name, length // 2) if length and inside else "", user + kernel)
+        if not step:
+            break
+        at += step
+    return out
+
+
+class CpuLoad:
+    """CPU time per program since the last call, in cores (1.0 = one core all the time), without `roots` and everything
+    they started."""
+
+    def __init__(self) -> None:
+        self.t, self.before = time.perf_counter(), cpu_times()
+
+    def sample(self, roots: list[int]) -> dict[str, float]:
+        t, now = time.perf_counter(), cpu_times()
+        mine = {k for k in now if k[0] in roots}
+        born_ = {pid: b for pid, b in now}
+        grew = True
+        while grew:   # a parent's id can have been used again: a child is never older than its parent
+            more = {k for k, (parent, *_) in now.items() if k not in mine and (parent, born_.get(parent)) in mine and k[1] >= born_[parent]}
+            mine |= more
+            grew = bool(more)
+        out: dict[str, float] = {}
+        for k, (_, name, spent) in now.items():
+            if k[0] and k not in mine and (d := spent - self.before.get(k, (0, "", 0))[2]) > 0:   # 0 is the idle time
+                out[name or f"process {k[0]}"] = out.get(name or f"process {k[0]}", 0) + d / 1e7 / (t - self.t)
+        self.t, self.before = t, now
+        return out
+
+
+class _LastInput(ctypes.Structure):
+    _fields_ = [("cbSize", wt.UINT), ("dwTime", wt.DWORD)]
+
+
+def last_input() -> int:
+    """When the keyboard or mouse was last used, in Windows' ticks; only good for telling whether it changed. A pad
+    doesn't count, so vi-bench's own doesn't either."""
+    i = _LastInput(ctypes.sizeof(_LastInput))
+    return i.dwTime if ctypes.windll.user32.GetLastInputInfo(ctypes.byref(i)) else 0
 
 
 HWINFO_KEY = r"Software\HWiNFO64\VSB"

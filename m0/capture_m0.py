@@ -5,8 +5,9 @@ stamps each new marker with QueryPerformanceCounter (the clock PresentMon's --qp
 stops when the script reports "done" or "abort". Optionally samples GPU clock and temperature
 with nvidia-smi (NVIDIA only; skipped elsewhere).
 
-A normal terminal works when the game runs on your account; otherwise use an elevated one
-or join "Performance Log Users". One line in PowerShell:
+PresentMon needs an account in "Performance Log Users" or an administrator. Without it, or when another program's
+event trace blocks it, the frame times come from inside the game (--game-frames, written by the agent plugin): the
+same frames, but no GPU times. --in-game doesn't start PresentMon at all. One line in PowerShell:
 
     python capture_m0.py --presentmon C:\\tools\\PresentMon-x64.exe --process vodka.exe --storage "<runner folder>\\scripts\\.data\\vibench_m0.json" --label default
 
@@ -22,8 +23,8 @@ With --pid, the game's RAM (private working set) and VRAM (dedicated GPU memory)
 into mem.csv. With --shot-exe, a "shot" marker from the script (report set) takes a screenshot of the game's
 monitor into shots\\<scene>.png. Exit codes:
   0 done   1 setup error   2 aborted in the game   3 the run never began (script not loaded,
-  syntax error in vise.log, or the player not in the world)   4 PresentMon or the game exited
-  5 time-out   6 VISE stopped the scene script   7 PresentMon records no frames   130 stopped with Ctrl+C
+  syntax error in the log, or the player not in the world)   4 PresentMon or the game exited
+  5 time-out   6 the scene script was stopped   7 PresentMon records no frames   130 stopped with Ctrl+C
 """
 
 from __future__ import annotations
@@ -46,6 +47,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import procmem  # noqa: E402
+from builds import host_log  # noqa: E402
 
 _k32 = ctypes.windll.kernel32
 
@@ -116,13 +118,14 @@ def gpu_clock_sampler(out: Path, stop: threading.Event) -> None:
 
 
 def cpu_sampler(out: Path, stop: threading.Event) -> None:
-    """Every second, the CPU's speed, load, speed limit and (with HWiNFO running) temperature."""
-    cpu = procmem.Cpu()
+    """Every second, the CPU's speed, load, speed limit and (with HWiNFO running) temperature, and whether somebody
+    used the keyboard or mouse."""
+    cpu, touched = procmem.Cpu(), procmem.last_input()
     with out.open("w", encoding="utf-8") as f:
-        f.write("qpc,mhz,busy,limit,temp\n")
+        f.write("qpc,mhz,busy,limit,temp,input\n")
         while not stop.wait(1.0):
-            s = cpu.sample()
-            f.write(",".join([str(qpc()), *("" if s[k] is None else f"{s[k]:.1f}" for k in ("mhz", "busy", "limit", "temp"))]) + "\n")
+            s, before, touched = cpu.sample(), touched, procmem.last_input()
+            f.write(",".join([str(qpc()), *("" if s[k] is None else f"{s[k]:.1f}" for k in ("mhz", "busy", "limit", "temp")), str(int(touched != before))]) + "\n")
             f.flush()
     cpu.close()
 
@@ -159,6 +162,28 @@ def no_frames(pm_csv: Path, playing_s: float) -> str | None:
         return None
     return (f"PresentMon recorded no frame in the first {playing_s:.0f} s. Another program's event trace, such as a hardware "
             "monitor's, often blocks it: restart the PC, or end that trace")
+
+
+def frames_come(game_frames: Path | None) -> bool:
+    """Whether the game itself is writing down its frames right now: it does so four times a second."""
+    try:
+        before = game_frames.stat().st_size if game_frames else 0
+        time.sleep(1.0)
+        return bool(game_frames) and game_frames.stat().st_size > before
+    except OSError:
+        return False
+
+
+def keep_game_frames(game_frames: Path | None, out: Path, freq: int) -> None:
+    """The frames the game wrote down, as a recording like PresentMon's: when each began and how long it took."""
+    try:
+        at = [int(x) for x in read_shared(game_frames).split("\n")[:-1]] if game_frames else []   # the last line may be half written
+    except (OSError, ValueError) as e:
+        say(f"the frame times from inside the game can't be read: {e}")
+        return
+    if len(at) > 1:
+        rows = (f"{a},{(b - a) * 1000 / freq:.4f}\n" for a, b in zip(at, at[1:]))
+        out.write_text("CPUStartQPC,FrameTime\n" + "".join(rows), encoding="utf-8")
 
 
 def exit_watch(pid: int | None):
@@ -218,7 +243,7 @@ def script_watch(vise_log: Path):
         if not re.search(r"on_tick handler stopped;[^\r\n]*vibench_m0\.luau", new):
             return None
         errors = re.findall(r"\[ERROR\] (vibench_m0\.luau:[^\r\n]*)", new)
-        return f"the scene script stopped: {errors[-1] if errors else 'see vise.log'}"
+        return f"the scene script stopped: {errors[-1] if errors else f'see {vise_log.name}'}"
 
     return stopped
 
@@ -249,6 +274,20 @@ def other_gpu_sampler(pid: int, out: Path, stop: threading.Event) -> None:
             w.writerows([(t, p, e, round(v, 2)) for (p, e), v in got.items()] or [(t, "", "", 0)])
             f.flush()
     load.close()
+
+
+def other_cpu_sampler(pid: int, out: Path, stop: threading.Event) -> None:
+    """Every second, how many CPU cores the other programs keep busy. Not the game, nor the engine that started this
+    and the game, with all their children."""
+    load, roots = procmem.CpuLoad(), [pid, os.getpid(), os.getppid()]
+    with out.open("w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(("qpc", "process", "cores"))
+        while not stop.wait(1.0):
+            got = {p: c for p, c in load.sample(roots).items() if c >= 0.02}
+            t = qpc()
+            w.writerows([(t, p, round(c, 2)) for p, c in got.items()] or [(t, "", 0)])
+            f.flush()
 
 
 def take_shot(exe: str, target: list[str], out: Path, shots: list) -> None:
@@ -283,12 +322,14 @@ def main() -> int:
     ap.add_argument("--label", default="run", help="a name for what is being measured (build, setting)")
     ap.add_argument("--out", default=str(Path(__file__).parent / "runs"), help="parent folder for run folders")
     ap.add_argument("--start", action="store_true", help="start the run without keys, by rewriting the script's autorun token")
-    ap.add_argument("--set", choices=("quick", "medium", "long", "short", "report"), default="long",
+    ap.add_argument("--set", default="long",
                     help="the scene set the run plays (with --start); short = medium, report = quick")
     ap.add_argument("--scenes", help="the run plays only these scenes (with --start): id or id:phase+phase, comma-separated")
     ap.add_argument("--pid", type=int, help="the game's process id: samples its RAM and VRAM into mem.csv, and the other programs' GPU load into gpu_others.csv")
     ap.add_argument("--shot-exe", help="vibench-shot.exe: takes the screenshot when the script asks (report set)")
     ap.add_argument("--script", help="the installed script (default: vibench_m0.luau two folders above --storage)")
+    ap.add_argument("--game-frames", type=Path, help="the agent's frames.txt: frame times from inside the game, for when PresentMon has none")
+    ap.add_argument("--in-game", action="store_true", help="don't start PresentMon: only the frame times from inside the game")
     ap.add_argument("--begin-timeout", type=float, default=120, help="seconds to wait for the run to begin (default 120)")
     ap.add_argument("--timeout", type=float, default=900, help="seconds for the whole run (default 900)")
     a = ap.parse_args()
@@ -299,7 +340,9 @@ def main() -> int:
         return finish(1, "setup_error", None, reason=f"no scripts folder at {storage.parent.parent}")
     if a.start and not script.is_file():
         return finish(1, "setup_error", None, reason=f"--start: no script at {script}")
-    if not Path(a.presentmon).is_file():
+    if a.in_game and not frames_come(a.game_frames):
+        return finish(1, "setup_error", None, reason="PresentMon isn't allowed to record, and this build's VISE is too old to give any frame times from inside the game")
+    if not a.in_game and not Path(a.presentmon).is_file():
         return finish(1, "setup_error", None, reason=f"no PresentMon at {a.presentmon}")
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     run_dir = Path(a.out) / f"{stamp}-{a.label}"
@@ -312,7 +355,7 @@ def main() -> int:
     (run_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
     pm_csv = run_dir / "presentmon.csv"
-    pm = subprocess.Popen(
+    pm = None if a.in_game else subprocess.Popen(
         # by id where it is known: a name is learned from trace events, and Windows can drop those under load
         [a.presentmon, *(["--process_id", str(a.pid)] if a.pid else ["--process_name", a.process]), "--output_file", str(pm_csv), "--qpc_time",
          "--stop_existing_session", "--session_name", "vibench", "--terminate_on_proc_exit", "--no_console_stats", "--track_frame_type"],
@@ -327,6 +370,7 @@ def main() -> int:
     if a.pid:
         threading.Thread(target=mem_sampler, args=(a.pid, run_dir / "mem.csv", stop), daemon=True).start()
         threading.Thread(target=other_gpu_sampler, args=(a.pid, run_dir / "gpu_others.csv", stop), daemon=True).start()
+        threading.Thread(target=other_cpu_sampler, args=(a.pid, run_dir / "cpu_others.csv", stop), daemon=True).start()
     shots: list[dict] = []
     shot_threads: list[threading.Thread] = []
 
@@ -367,7 +411,7 @@ def main() -> int:
     status, code, reason, began, began_at = "timeout", 5, "", False, 0.0
     t_start = time.monotonic()
     game_gone = exit_watch(a.pid)
-    script_stopped = script_watch(storage.parent.parent.parent / "vise.log")
+    script_stopped = script_watch(host_log(storage.parent.parent.parent))
     try:
         while not finished:
             elapsed = time.monotonic() - t_start
@@ -377,15 +421,20 @@ def main() -> int:
             if why := script_stopped():
                 status, code, reason = "script_error", 6, why
                 break
-            if pm.poll() is not None:
+            if pm and pm.poll() is not None:
                 status, code, reason = "process_exited", 4, "PresentMon exited: the game closed, or see presentmon.out"
                 break
-            if began and (why := no_frames(pm_csv, time.monotonic() - began_at)):
+            if pm and began and (why := no_frames(pm_csv, time.monotonic() - began_at)):
+                if frames_come(a.game_frames):
+                    say(f"{why}. This run goes on with the frame times from inside the game, without GPU times")
+                    stop_pm(pm)
+                    pm = None
+                    continue
                 status, code, reason = "no_frames", 7, why
                 break
             if not began and elapsed > a.begin_timeout:
                 status, code = "never_began", 3
-                reason = "no begin marker: check vise.log for the script (loaded? syntax error? \"started by vi-bench\"?) and that the player is in the world"
+                reason = f"no begin marker: check {host_log(storage.parent.parent.parent).name} for the script (loaded? syntax error? \"started by vi-bench\"?) and that the player is in the world"
                 break
             if elapsed > a.timeout:
                 status, code, reason = "timeout", 5, f"run not finished after {a.timeout:.0f} s"
@@ -444,16 +493,20 @@ def main() -> int:
         (run_dir / "shots.json").write_text(json.dumps(shots, indent=2), encoding="utf-8") if shots else None
         stop.set()
         time.sleep(1.0)
-        stop_pm(pm)
-    return finish(code, status, run_dir, reason=reason, markers=n_markers, shots=shots)
+        if pm:
+            stop_pm(pm)
+        elif pm_csv.exists():   # its first frames came too late: one run never mixes two recordings
+            pm_csv.replace(run_dir / "presentmon-unused.csv")
+        keep_game_frames(a.game_frames, run_dir / "frames.csv", freq)
+    return finish(code, status, run_dir, reason=reason, markers=n_markers, shots=shots, in_game=pm is None)
 
 
 def say(msg: str) -> None:
     print(msg, file=sys.stderr, flush=True)
 
 
-def stop_pm(pm: subprocess.Popen) -> None:
-    if pm.poll() is None:
+def stop_pm(pm: subprocess.Popen | None) -> None:
+    if pm and pm.poll() is None:
         os.kill(pm.pid, signal.CTRL_BREAK_EVENT)
         try:
             pm.wait(10)
@@ -470,14 +523,15 @@ def lost_events(run_dir: Path | None) -> int:
     return int(m[1]) if m else 0
 
 
-def finish(code: int, status: str, run_dir: Path | None, reason: str = "", markers: int = 0, shots: list | None = None) -> int:
+def finish(code: int, status: str, run_dir: Path | None, reason: str = "", markers: int = 0, shots: list | None = None,
+           in_game: bool = False) -> int:
     failed = []
     if run_dir and (run_dir / "checks.json").exists():
         checks = json.loads((run_dir / "checks.json").read_text(encoding="utf-8"))
         failed = sorted(k for k, v in checks.items() if not v.get("ok"))
     result = {"status": status, "exit_code": code, "run_dir": str(run_dir) if run_dir else None,
               "failed_checks": failed, "markers": markers, "reason": reason, "shots": shots or [],
-              "lost_events": lost_events(run_dir)}
+              "lost_events": lost_events(run_dir), "frames_from": "game" if in_game else "presentmon"}
     if run_dir:
         (run_dir / "status.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     say(f"{status}: {reason or run_dir}")

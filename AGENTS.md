@@ -4,15 +4,15 @@ vi-bench benchmarks Xbox Series X/S translation layers on PC. In this document t
 
 All commands are run from the folder that contains `bench.py`:
 
-- In a release, that's `engine\`. It has its own Python, so replace `python` with `python\python.exe` in the commands below.
+- In a release, that's `data\`. It has its own Python, so replace `python` with `python\python.exe` in the commands below.
 - In the repository, it's `m0\`. You need Python 3.11, and you have to run `package.ps1` once to build the programs. Its requirements are listed at the top of the script.
 
 ## Before you start anything
 
 - Ask the user before you start the game, and only run one benchmark at a time. Have them close videos, browsers and other programs that use the GPU.
 - Ask before you run `prepare`, because it adds files to the build's folder.
-- On NVIDIA cards, the first run of a build triggers a Windows admin prompt to raise the driver's shader memory limit to 2 GB. Let the user know it's coming. `--keep-shader-memory` skips it.
-- Benchmarks play on a copy of the user's saves. Never point anything at the original save folder.
+- The first run of a build can trigger a Windows admin prompt. It raises the NVIDIA driver's shader memory limit to 2 GB, and adds the account to the group "Performance Log Users" if it isn't allowed to record frame times. Let the user know it's coming. `--keep-shader-memory` skips the prompt.
+- Benchmarks play on a copy of vi-bench's own save (`m0/save`). Never point anything at the original save folder.
 - Never submit a PortWatch report. That's up to the user.
 - `no_clear_difference` means exactly that. Don't report it as an improvement.
 
@@ -29,13 +29,14 @@ python bench.py compare SESSION[:VARIANT] SESSION[:VARIANT]
 
 Start with `detect`. If it says the build isn't ready, `prepare` fixes whatever is listed under `fixable`. Anything under `problems` needs the user. Runs take minutes, so start them in the background.
 
-There are three scene sets:
+There are four scene sets:
 
 | `--set` | Scenes | Time per run |
 |---|---|---|
 | `quick` (or `report`) | `street_crowd` | 2 min |
 | `medium` (or `short`), the default | `highway_interchange`, `street_crowd`, `street_night_storm`, `fast_drive`, `indoor_day` | 5.5 min |
 | `long` | all eight, needed for PortWatch | 7 min |
+| `synthetic` | the four `synthetic_*` scenes, never part of a PortWatch report; a VISE in the build must not be older than 1.0 | 9 min |
 
 After a build has changed, its first start usually spends about 5 minutes compiling shaders. Some builds need up to an hour. `--world-timeout` and `--compile-timeout` control how long vi-bench waits.
 
@@ -57,7 +58,7 @@ For a single build you can skip the file and write `--variant base --variant "he
 
 ### Settings
 
-By default every run uses the settings PortWatch's Lab asks for: 4K upscaled from 1440p, no frame generation, SDR, an fps overlay, ray tracing on, and the highest frame rate cap the build allows. A variant's `env` is applied on top. If the user has started the build through its own launcher before, vi-bench keeps the paths and language from that launch but drops any tuning.
+By default every run uses the settings PortWatch's Lab asks for: 4K upscaled from 1440p, no frame generation, SDR, an fps overlay, ray tracing on, and the highest frame rate cap the build allows. So that results compare, it also sets DLSS preset K (NVIDIA's recommendation for Quality mode on every RTX generation, `DLSS_PRESET` in `bench.py`) and turns off sharpening, Reflex, depth of field, vignette and dark edges. A variant's `env` is applied on top. If the user has started the build through its own launcher before, vi-bench keeps the paths and language from that launch but drops any tuning.
 
 - `--rt off` turns ray tracing off. Builds that have no switch for it are refused.
 - `--own-settings` keeps the build's own tuning and doesn't apply the Lab settings. Ray tracing is then left alone unless you also pass `--rt`.
@@ -71,11 +72,16 @@ Progress is printed to stderr. The last line on stdout is a JSON object with `ex
 
 With `--events` before the command name, progress comes as JSON lines on stdout. You can then stop a run by writing `stop` to stdin. vi-bench closes the game and keeps the runs that were already finished. It does the same if the process reading the events goes away.
 
+For a run you started in the background, use `status` and `stop` instead. They work from any process.
+
 | Command | What it does |
 |---|---|
 | `detect --folder DIR` | Identifies the build and checks if it's ready. `--offline` uses the cached PortWatch list. |
-| `prepare --folder DIR` | Installs VISE, the in-game agent and the scene script, and copies the user's saves if that hasn't happened yet. It never replaces a VISE or `xinput1_4.dll` that's already there. If VISE is the same version but lacks the Luau plugin, only the plugin is added. The first time, VISE is downloaded from its official release into the state folder. Without internet, put that zip into the state folder yourself; the error message has the address. |
+| `prepare --folder DIR` | Installs the in-game agent and the scene script. The agent goes in as `xinput1_4.dll` (or the family's `vise_loader`) and runs the script itself. If the build has VISE, a script extender for mods, the agent becomes its plugin (`plugins\vibench.asi`) and VISE stays as it is; it needs VISE's Luau plugin then. A DLL of another mod is never replaced. |
+| `unprepare --folder DIR` | Undoes `prepare`: deletes vi-bench's files from the build, including shaders compiled for benchmarks. VISE is only deleted if an earlier vi-bench noted that it installed it, it hasn't changed and no other mod uses it. `vise` in the output says `removed`, `in_use`, `changed` or `not_ours`. Ask the user first. |
 | `run` | Runs a benchmark, see above. |
+| `status` | Shows what the running benchmark is doing: `run` of `runs_planned`, `variant`, `stage` and `scene`. `status` is `running` or `stopping`. If nothing is running, it shows how the last benchmark ended, with its `summary` and `run_exit_code`; `killed` means it was cut off. A `run` that is refused right away because of wrong arguments doesn't appear here. |
+| `stop` | Stops the running benchmark, closes the game and keeps the finished runs. It returns at once; `status` says when it's over. |
 | `report --runner DIR` | One run of one build for a PortWatch report. Uses `long` by default. |
 | `sessions` | Lists results, newest first. `unfinished` means the session is still running or was killed. Its completed runs are still usable. |
 | `compare A B` | Compares two results. You only get verdicts with at least 2 runs on each side. Read `warnings` for differences in settings, GPU, driver or scenes, and for problems within either result. |
@@ -83,7 +89,6 @@ With `--events` before the command name, progress comes as JSON lines on stdout.
 | `framelog SESSION` | Creates the PortWatch frame-time log for results from older versions. |
 | `scan --folder DIR` | Finds builds in a folder. `--launchers` finds the ones installed with AmericasLauncher. |
 | `game [--folder DIR]` | Shows where the game is, or sets its folder. |
-| `snapshot --runner DIR` | Copies the user's saves and settings for benchmarking. Close the game first. `--replace` updates an existing copy, `--saves DIR` sets the folder to copy from. |
 | `shader-memory --folder DIR` | Shows the NVIDIA shader memory limit. `--set` raises it to 2 GB, `--reset` restores the driver default. Both trigger an admin prompt. |
 | `modules [--check] [--folder DIR]` | Checks the module files, or shows what a run would set for a build. |
 | `explore`, `savespot` | For [picking camera spots](#changing-camera-spots). |
@@ -96,13 +101,13 @@ In the output of `detect`, `launch.how` says how vi-bench will start the build:
 - `recorded`: the build was started through its own launcher once and vi-bench repeats that.
 - `missing`: the game folder wasn't found.
 
-`needs` lists folders vi-bench couldn't find. For `game_folder`, run `bench.py game --folder DIR` once, which covers all builds. For `saves`, run `bench.py snapshot --saves DIR`.
+`needs` lists folders vi-bench couldn't find. For `game_folder`, run `bench.py game --folder DIR` once, which covers all builds.
 
-Two environment variables change where things are stored: `VIBENCH_STATE` (by default `%LOCALAPPDATA%\vi-bench`) and `VIBENCH_SESSIONS` for results.
+Two environment variables change where things are stored: `VIBENCH_STATE` for vi-bench's own files (by default `data\user` in a release and `%LOCALAPPDATA%\vi-bench` in the repository) and `VIBENCH_SESSIONS` for results.
 
 ## Results
 
-Results are in `m0\sessions` in the repository and in `Documents\vi-bench\results` for a release. Each session has its own folder, `<build folder>\<session>\`, with a subfolder per run.
+Results are in `m0\sessions` in the repository and in `results`, next to `vi-bench.exe`, in a release. Each session has its own folder, `<build folder>\<session>\`, with a subfolder per run.
 
 If you compare different builds, each build gets its own result with the same session name. `with` in `summary.json` points to the others, and `run` lists them in `other_summaries`. Use `BUILD/SESSION` or `SESSION:VARIANT` to say which one you mean.
 
@@ -120,8 +125,11 @@ If you compare different builds, each build gets its own result with the same se
 | `few_frames_scenes` | Scenes excluded because they had fewer than 10 frames. |
 | `unsteady_scenes` | Frame times hadn't settled before measuring started. The scene still counts. |
 | `standstills` | The game froze for 0.1 s or longer at least 10 times, usually because it was compiling shaders. Gives the count and the longest freeze in ms. Discard the run and repeat it. |
+| `capped` | Phases that look held by a frame cap or VSync, with the fps they were held at: the frames are all about equally long and the GPU has time to spare. The build may be faster than the result says. Only detected if GPU times were recorded. |
 | `drift_pct` | How much the GPU time changed during a scene with a fixed camera. At 5% or more, the scene hadn't settled. |
 | `other_gpu` | Other programs that used the GPU, with their share in percent. Close them and repeat the run. |
+| `other_cpu` | Other programs that kept at least half a CPU core busy on average, with the number of cores. They mostly affect 1% lows and stutters. Close them and repeat the run. |
+| `input_scenes` | Scenes during which the keyboard or mouse was used. Repeat the run if something looks off. |
 | `settings_problems` | Settings the build rejected, a wrong resolution, or generated frames. |
 | `gpu_state` | GPU clock, temperature and power per phase. `hot_pct` is the share of time at the temperature limit. |
 | `cpu_state` | CPU clock and load per phase. `limit_pct` below 100 means Windows is limiting the CPU's speed. `temp_c` is only there if HWiNFO is running and shows the CPU temperature in its gadget. |
@@ -131,9 +139,10 @@ A few fields apply to the whole session:
 
 - `scenes_version`: results with different versions can't be compared.
 - `clock_gap_pct`: the GPU clock difference between the fastest and slowest run. Above 2%, part of any fps difference comes from the clock.
+- `results[].capture.frames_from`: `presentmon`, or `game` if PresentMon was blocked and the frames were counted inside the game. Those runs have no GPU times and no frame-time log.
 - `variants[].shader_memory_mib`: should be 2048 for every build on an NVIDIA card.
 
-`compare` warns about all three.
+`compare` warns about the scenes, the clock and the shader memory.
 
 ### Scenes and phases
 
@@ -147,6 +156,10 @@ Measurements are stored per phase, named `<scene>.<kind>`. The kinds `populated`
 | `city_walk` | the camera moves along that street at 3 m/s on a fixed path |
 | `fast_drive` | fast drive on the outskirts without other traffic |
 | `water`, `indoor_day`, `indoor_night` | fixed views |
+| `synthetic_drive` | the camera moves at 90 km/h along a road that is built 370 m ahead of it and removed behind it, with well over a thousand different models, so loading never stops. The `synthetic_drive.action` check says how long the pieces took to come. |
+| `synthetic_crowd`, `synthetic_lights`, `synthetic_action` | a platform out at sea with 108 dancing people, with many lights and much glass at night, or with explosions and gunfire |
+
+The `synthetic_*` scenes only have the kind `action`. Pieces, camera and timetable are the same in every run. The paint of the cars and the clothes of the people are the game's choice.
 
 ### Metrics
 
@@ -183,9 +196,9 @@ The optional frame-time log is `portwatch-log-*.csv`, and its path is in `frame_
 | 1 | setup problem, see `reason` |
 | 3 | some runs failed and the results come from the others, see `reason` or `halted` |
 | 4 | no run finished |
-| 9 | another benchmark, `explore`, `savespot`, `prepare` or `snapshot` is still running |
+| 9 | another benchmark, `explore`, `savespot` or `prepare` is still running |
 
-You also get exit code 1 if the build's game is already open, or if Windows doesn't allow the account to record frame times. For the second problem, `reason` contains a command that has to be run as administrator, followed by signing out and back in. Leave that to the user.
+You also get exit code 1 if the build's game is already open, or if neither PresentMon nor the game itself can record the frame times.
 
 If you get a Python traceback, you've found a bug in vi-bench. Make sure the game is closed.
 
@@ -196,11 +209,11 @@ A failed run has one of these in `status`, both in `results[]` and in its own `r
 | `game_exited` | The game crashed or closed before the scenes started. Retried automatically (`--retries`). | `game.log` |
 | `game_hung` | The game stopped responding before the scenes started and was closed. Retried automatically. | `reason`, end of `game.log` |
 | `world_timeout`, `agent_gave_up` | vi-bench didn't get past the menus. Retried automatically. | `game.log` and `agent.json`, where `pad: none` means there was no virtual controller |
-| `never_began` | The scene script didn't start. | Lines with `vibench_m0:` in `vise.log`. If "started by vi-bench" is missing, VISE is too old or `vibench.asi` wasn't loaded. |
-| `no_frames` | PresentMon didn't record anything for 20 s and the session was ended. Usually another program, such as a hardware monitor, is blocking it. | `ETW events were lost` in `presentmon.out`. Close the other program or restart the PC. |
-| `script_error` | VISE stopped the scene script. | `vise.log` |
+| `never_began` | The scene script didn't start. | `vi-bench.log` beside the exe, or `vise.log` in a build with VISE. If "first tick" is missing in `vi-bench.log`, the agent couldn't step into the game; it says why. In `vise.log`, look for lines with `vibench_m0:`; if "started by vi-bench" is missing, VISE is too old or `vibench.asi` wasn't loaded. |
+| `no_frames` | PresentMon didn't record anything for 20 s, the game didn't count its frames either, and the session was ended. Usually another program, such as a hardware monitor, is blocking it. | `ETW events were lost` in `presentmon.out`. Close the other program or restart the PC. |
+| `script_error` | The scene script was stopped after errors. | `vi-bench.log` or `vise.log` |
 | `process_exited` | The game crashed or closed during the scenes. | end of `game.log` |
-| `timeout`, `aborted` | The scenes took too long or were stopped in the game. | `vise.log` |
+| `timeout`, `aborted` | The scenes took too long or were stopped in the game. | `vi-bench.log` or `vise.log` |
 | `saves_touched` | The user's original saves changed during the run, so vi-bench closed the game and ended the session. Don't run this build again until you know why. | `reason` names the file |
 | `stopped` | The user stopped the run or closed vi-bench. | |
 | `capture_failed`, `no_frame_data` | Recording failed. | `capture.err`, `presentmon.out` |
@@ -230,7 +243,7 @@ A build without its own file still works if its family is known.
 
    Two things have to be true, or vi-bench can't support the build:
    - The exe has a variable for the data folder. Without it, a run would use the player's real saves. **Stop here if there isn't one.**
-   - The exe loads `xinput1_4.dll`, either as an import or by name, because that's how VISE gets into the game. For another DLL, see `vise_loader` below.
+   - The exe loads `xinput1_4.dll`, either as an import or by name, because that's how vi-bench gets into the game. For another DLL, see `vise_loader` below.
 
    If the build has two exes, one of them is probably a launcher. Make sure you're looking at the one `detect` reports as `exe`.
 
@@ -263,7 +276,7 @@ A build without its own file still works if its family is known.
 | `keep` | Endings of variables that are kept even when a run uses the build's defaults. |
 | `log` | Patterns for the build's log, see below. |
 | `runner_text` | A string that only appears in the runner. Use it if the launcher contains the same variables. |
-| `vise_loader` | File name for VISE's loader if the build doesn't load `xinput1_4.dll` from its folder, for example `winmm.dll`. |
+| `vise_loader` | File name for the agent (or VISE's loader) if the build doesn't load `xinput1_4.dll` from its folder, for example `winmm.dll`. |
 | `close_s` | Seconds to wait for the game to close by itself. The default is 10. |
 
 **`launch`** is inherited entry by entry:
@@ -271,7 +284,7 @@ A build without its own file still works if its family is known.
 - `args`: command line for the runner. `{game}` is replaced with the path of the game's exe, whose name is in `game_exe`.
 - `env`: additional variables. `{runner}` is the build's folder. A variable that uses it is only set if the path exists. Paths in `{runner}\vi-bench\` are the exception, because pointing a build at a missing file there stops it from loading the player's own settings. Variables that the exe doesn't contain are skipped.
 - `pad`: how to press buttons in the menus. By default vi-bench uses SDL3 if the build has it, and switches to the keyboard if it hasn't found a controller after 45 s. Set `xinput` if the build loads SDL3 but only reads controllers through XInput, which you notice when the agent presses buttons and the menu doesn't react. Set `keyboard` if the build doesn't accept a virtual controller at all. The agent then presses Space, and after ten tries Shift and Enter as well. That only works while the game window is in front.
-- `game`, `saves`: folders where the game and the saves might be. An entry can also be `{"file", "key"}` to read the path from a settings file. Without `key`, the first line of the file is used. `{local}` and `{roaming}` are the AppData folders. vi-bench searches the places from all families for every build.
+- `game`, `saves`: folders where the game and the user's saves might be. The saves are only watched during a run, so that a build that ignores its data folder is caught. An entry can also be `{"file", "key"}` to read the path from a settings file. Without `key`, the first line of the file is used. `{local}` and `{roaming}` are the AppData folders. vi-bench searches the places from all families for every build.
 
 **`settings`** says how to apply what vi-bench asks for. Use `env` with `{value}` as a placeholder, or `values` with one entry for each possible value.
 
@@ -284,8 +297,10 @@ A build without its own file still works if its family is known.
 | `overlay` | `on` (a small fps display) |
 | `frame_rate` | `max` |
 | `rt` | `on`, `off` |
+| `picture` | `plain` (no sharpening, Reflex, depth of field, vignette or dark edges) |
+| `dlss_model` | `K` (only asked for with DLSS) |
 
-Leave out settings the family doesn't have. If the parent family has them, set them to `null`. You can also set a single value to `null`, for example `off` for `rt` if ray tracing is always on. Use `{}` if the build already does the right thing without a variable. A build with missing settings still runs, but its report isn't `lab_ready` and says why.
+Leave out settings the family doesn't have. If the parent family has them, set them to `null`. You can also set a single value to `null`, for example `off` for `rt` if ray tracing is always on. Use `{}` if the build already does the right thing without a variable. A build with missing settings still runs, but its report isn't `lab_ready` and says why. `picture` and `dlss_model` don't count for that, because PortWatch doesn't ask for them.
 
 **`log`** contains patterns with named groups. All of them are optional.
 
@@ -295,6 +310,7 @@ Leave out settings the family doesn't have. If the parent family has them, set t
 | `draws` | `time` (UTC), `draws` | draw calls per frame |
 | `refused` | `var`, `value` | settings the build rejected |
 | `render` | `render`, `output` | the resolutions that were really used |
+| `waits` | `time` (UTC), `ms` | frames that waited for a shader. Waits of 50 ms and more while measuring are reported in the run's `shader_waits`. |
 
 ### Build file
 
@@ -322,7 +338,7 @@ Camera spots are shared by all builds. They're stored in `spots.json` in the sta
 
 You need the user for this:
 
-1. `python bench.py explore --runner "<build>"` starts the game with a copy of the saves and leaves it open.
+1. `python bench.py explore --runner "<build>"` starts the game with a copy of vi-bench's save and leaves it open.
 2. The user goes to the new spot and points the camera at what should be measured. For `fastroad`, they have to stand on the road facing the direction of travel, with noclip off.
 3. `python bench.py savespot KIND --runner "<build>"` saves it. `KIND` is `busyadd --label <word>`, `boat`, `indoor` or `fastroad`. Busy views are numbered, with 2 for the interchange and 3 for the street.
-4. Close the game and delete the `explore-*` folder in `%LOCALAPPDATA%\vi-bench\run-data`.
+4. Close the game and delete the `explore-*` folder in `run-data`, in the folder for vi-bench's own files (see `VIBENCH_STATE` under [Commands](#commands)).

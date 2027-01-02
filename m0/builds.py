@@ -4,8 +4,7 @@
   PortWatch Lab build it most likely is, and what is missing.
 - How a build starts: as its family's module says (launch.py), so a known build needs no launch by hand. A build
   that was started the normal way with the agent in it has a record of that launch, which is used instead.
-- prepare(folder): installs VISE and the vi-bench agent and scene script. VISE is downloaded from its official
-  release the first time (see fetch_vise): nobody installs it separately.
+- prepare(folder): installs the vi-bench agent and scene script.
 - Lab builds: PortWatch's public build list, cached for 12 hours.
 
 Family knowledge lives in modules/ (modules.py). The family is read from the runner exe (the data-folder variable
@@ -23,32 +22,24 @@ import re
 import shutil
 import subprocess
 import time
-import urllib.request
 from pathlib import Path
 
 import launch
 import launchers
 import modules
 
-STATE = Path(os.environ.get("VIBENCH_STATE") or Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "vi-bench")
+STATE = launch.STATE
 LAB_BUILDS_URL = "https://portwatch-vi.xyz/api/lab/builds"
 LAB_REPORT_URL = "https://portwatch-vi.xyz/lab/#report"
 
 # What vi-bench knows about build families is data (modules/, read by modules.py); this file names none.
 FAMILIES = modules.FAMILIES
 
-# VISE (github.com/letilav0/VISE, MIT, (c) 2026 letilav0) is the script extender vi-bench's scene
-# script runs on. vi-bench doesn't ship it: the first Prepare downloads the official release pinned below.
-# Only what vi-bench needs is used: loader proxy, core, compat hook, Luau plugin, game
-# profiles; the trainer menu, keyboard-and-mouse and file-override plugins are left out on purpose.
-VISE_VERSION = "1.1.0"
-VISE_ZIP = f"VISE-Runner-Bundle-{VISE_VERSION}-windows-x64.zip"
-VISE_ZIP_SHA256 = "332fa77015bf4265c0bed805743c5cc403760ab1f9b37d01b5d8a366fb8755df"
-VISE_URL = f"https://github.com/letilav0/VISE/releases/download/v{VISE_VERSION}/{VISE_ZIP}"
-VISE_FILES = ("xinput1_4.dll", "vise_core.dll", "ViceHook.dll", "vise-bundle.json", "plugins/vise-luau.asi")
-VISE_DIRS = ("profiles",)
-VISE_USER_FILES = ("vise.ini",)   # VISE's defaults, written only when the build has none
-VISE_CACHE = STATE / "vise"
+# The scene script runs in vi-bench's own library, which the runner loads under this name. A build that has VISE
+# (github.com/letilav0/VISE), a script extender for mods, already has a file of that name: there vi-bench is a plugin
+# of VISE's, and VISE stays as it is.
+LOADER = "xinput1_4.dll"
+VISE_VERSION = "1.1.0"   # the one vi-bench was tested with
 
 NOT_RUNNERS = re.compile(r"launcher|setup|unins|crash|redist|helper|updater|dxwebsetup|quicksfv", re.I)
 
@@ -379,24 +370,53 @@ def version_of(folder: Path) -> str | None:
 
 
 def vise_loader(folder: Path) -> str:
-    """The name this build loads VISE's proxy by."""
+    """The name this build loads the agent, or VISE, by."""
     spec = FAMILIES.get(family_of(folder) or "")
-    return spec.vise_loader if spec and spec.vise_loader else VISE_FILES[0]
+    return spec.vise_loader if spec and spec.vise_loader else LOADER
+
+
+def own_host(folder: Path) -> Path | None:
+    """vi-bench's own way into the game, when the build has that instead of VISE: the agent under the loader's name."""
+    p = folder / vise_loader(folder)
+    try:
+        # VISE's loader is far smaller, and only the agent writes this log
+        return p if p.stat().st_size > 500_000 and b"vi-bench.log" in p.read_bytes() else None
+    except OSError:
+        return None
+
+
+def agent_file(folder: Path) -> Path:
+    """Where the agent belongs in a build, whether it is there or not."""
+    return folder / "plugins" / "vibench.asi" if vise_state(folder)["installed"] else folder / vise_loader(folder)
+
+
+def has_agent(folder: Path) -> bool:
+    return bool(own_host(folder)) or (vise_state(folder)["installed"] and agent_file(folder).is_file())
+
+
+def taken(folder: Path) -> str | None:
+    """Why the agent can't go into a build: another mod has its file name."""
+    p = agent_file(folder)
+    if p.suffix == ".dll" and p.is_file() and not own_host(folder):
+        return f"{p} belongs to another mod; vi-bench won't replace it."
+    return None
+
+
+def host_log(folder: Path) -> Path:
+    """Where the scene script's lines are."""
+    return folder / ("vi-bench.log" if own_host(folder) else "vise.log")
 
 
 def vise_state(folder: Path) -> dict:
-    if not (folder / "vise_core.dll").is_file() or not (folder / vise_loader(folder)).is_file():
+    """The build's own VISE, if it has one."""
+    if not (folder / "vise_core.dll").is_file() or not (folder / vise_loader(folder)).is_file() or own_host(folder):
         return {"installed": False}
     ver = None
     try:
         ver = json.loads(_text(folder / "vise-bundle.json")).get("version")
     except (json.JSONDecodeError, AttributeError):
         pass
-    luau = (folder / "plugins" / "vise-luau.asi").is_file()
-    src = None if luau else vise_source()
-    # whether vi-bench's own Luau plugin may be added to it
-    fits = luau or ver == VISE_VERSION or bool(src and file_id(src / "vise_core.dll") == file_id(folder / "vise_core.dll"))
-    return {"installed": True, "version": ver, "luau": luau, "fits": fits}
+    return {"installed": True, "version": ver, "luau": (folder / "plugins" / "vise-luau.asi").is_file()}
 
 
 # ---------------------------------------------------------------------------------------------
@@ -465,11 +485,24 @@ def load_launch(folder: Path) -> dict | None:
 # ---------------------------------------------------------------------------------------------
 # PortWatch Lab builds
 
+def download(url: str, seconds: int) -> bytes:
+    """What `url` serves, by the curl that comes with Windows: a release's Python then needs no network and TLS parts."""
+    curl = Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "System32" / "curl.exe"
+    try:
+        r = subprocess.run([curl, "-fsSL", "--proto", "=https", "--connect-timeout", "10", "--max-time", str(seconds),
+                            "-A", "vi-bench", url], capture_output=True, stdin=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+    except OSError as e:
+        raise OSError(f"{curl} can't be started: {e}") from e
+    if r.returncode:
+        raise OSError(r.stderr.decode(errors="replace").strip() or f"curl error {r.returncode}")
+    return r.stdout
+
+
 def lab_builds(max_age_s: float = 12 * 3600, offline: bool = False) -> list[dict]:
     cache = STATE / "lab-builds.json"
     failed = STATE / "lab-builds.failed"   # not asked again for five minutes: offline, every build's check would wait for it
     with contextlib.suppress(OSError):
-        offline = offline or 0 <= time.time() - failed.stat().st_mtime < 300
+        offline = offline or -2 <= time.time() - failed.stat().st_mtime < 300   # a file just written can be a moment ahead of the clock
     try:
         if cache.is_file() and (offline or time.time() - cache.stat().st_mtime < max_age_s):
             return json.loads(cache.read_text(encoding="utf-8")).get("builds", [])
@@ -477,9 +510,7 @@ def lab_builds(max_age_s: float = 12 * 3600, offline: bool = False) -> list[dict
         pass
     if not offline:
         try:
-            req = urllib.request.Request(LAB_BUILDS_URL, headers={"User-Agent": "vi-bench"})
-            with urllib.request.urlopen(req, timeout=10) as r:
-                data = json.loads(r.read().decode("utf-8"))
+            data = json.loads(download(LAB_BUILDS_URL, 10))
             launch.write_json(cache, {"builds": [{k: b.get(k) for k in ("id", "name", "repo", "status")} for b in data.get("builds", [])]})
             return data.get("builds", [])
         except (OSError, ValueError, AttributeError):   # the last: an answer that isn't the list
@@ -542,12 +573,12 @@ def detect(folder: str | Path, lab: bool = True, hash_exe: bool = True) -> dict:
         "vise": vise_state(folder),
         "source": {k: src.get(k) for k in ("lab_id", "repo", "tag", "release_url", "asset", "sha256_checked")} if src else None,
     })
-    from bench import PLUGIN_BUILD, SCRIPT_SRC, has_profile, strip_token  # noqa: PLC0415 (bench imports this module)
-    plugin = folder / "plugins" / "vibench.asi"
+    from bench import PLUGIN_BUILD, SCRIPT_SRC, strip_token  # noqa: PLC0415 (bench imports this module)
+    plugin = agent_file(folder)
     script = folder / "scripts" / SCRIPT_SRC.name
     out["agent"] = {
-        "installed": plugin.is_file(),
-        "current": plugin.is_file() and PLUGIN_BUILD.is_file() and plugin.read_bytes() == PLUGIN_BUILD.read_bytes(),
+        "installed": has_agent(folder),
+        "current": has_agent(folder) and PLUGIN_BUILD.is_file() and plugin.read_bytes() == PLUGIN_BUILD.read_bytes(),
         "script": script.is_file() and strip_token(_text(script, 10_000_000)) == strip_token(_text(SCRIPT_SRC, 10_000_000)),
     }
     rec = rec if fam else None
@@ -585,14 +616,11 @@ def detect(folder: str | Path, lab: bool = True, hash_exe: bool = True) -> dict:
                         + "; ".join(f.title for f in FAMILIES.values()) + ".")
     if (out["module"] or {}).get("status") == "unsupported":
         problems.append(f"vi-bench can't run this build. {out['module'].get('note') or ''}".strip())
-    if not out["vise"]["installed"]:
-        fixable.append("VISE (the script extender vi-bench runs on) is not in this build yet.")
-    elif not out["vise"].get("luau"):
-        if out["vise"]["fits"]:
-            fixable.append("VISE's Luau plugin is missing.")
-        else:
-            problems.append(f"This build has its own VISE {out['vise']['version'] or '(version unknown)'} without the Luau plugin, which vi-bench needs. "
-                            f"Install that plugin for it: vi-bench only has the one of {VISE_VERSION}.")
+    if out["vise"]["installed"] and not out["vise"]["luau"]:
+        problems.append(f"This build has VISE {out['vise']['version'] or '(version unknown)'} without its Luau plugin (plugins\\vise-luau.asi), which vi-bench needs there. "
+                        "Install that plugin, or take VISE out of the build: vi-bench works without it.")
+    if why := taken(folder):
+        problems.append(why)
     out["notes"] = []
     if (out["module"] or {}).get("status") == "untested":
         out["notes"].append("vi-bench knows this build but nobody has tried it yet.")
@@ -612,13 +640,6 @@ def detect(folder: str | Path, lab: bool = True, hash_exe: bool = True) -> dict:
         needs.append("game_folder")
         problems.append("vi-bench can't find the game. Choose its folder once (the one with "
                         f"{FAMILIES[fam].launch['game_exe']}); it counts for every build.")
-    out["profile"] = has_profile()
-    if rec and not out["profile"]:
-        if saves_of(folder, rec):
-            fixable.append("No save snapshot yet: Prepare copies your saves once (read only); every run plays on a copy of it.")
-        else:
-            needs.append("saves")
-            problems.append("vi-bench found no saves. Play the game once until it has saved, or choose the folder your saves are in.")
     out["needs"] = needs
     out["problems"], out["fixable"] = problems, fixable
     out["ready"] = not problems and not fixable
@@ -652,8 +673,9 @@ def no_d3d12(exe: Path) -> str | None:
             "start it once with its own launcher, which most download them with.")
 
 
-def saves_of(folder: Path, rec: dict) -> Path | None:
-    """The data folder to copy the saves from: the one the build's own record uses, else the last played on this PC."""
+def played_data(folder: Path, rec: dict) -> Path | None:
+    """The user's data folder for a build, whose game settings count with --own-settings: the one the build's own
+    record uses, else the last played on this PC."""
     from bench import TITLE_ID  # noqa: PLC0415
     fam = FAMILIES.get(family_of_exe(Path(rec["exe"])) or "")
     own = rec["env"].get(fam.data_dir_env) if fam and not rec.get("known") else None
@@ -662,109 +684,69 @@ def saves_of(folder: Path, rec: dict) -> Path | None:
     return next(iter(launch.saves_folders(TITLE_ID, folder)), None)
 
 
-def vise_source() -> Path | None:
-    """vi-bench's own VISE copy, if it has been downloaded. Never another build's VISE: what vi-bench installs is
-    always the same."""
-    with contextlib.suppress(OSError):
-        if (VISE_CACHE / ".version").read_text().strip() == VISE_VERSION:
-            return VISE_CACHE
-    return None
-
-
-def fetch_vise() -> Path:
-    """vi-bench's own VISE copy, downloaded from its official release the first time. A zip that is already in the
-    state folder is used instead, for a PC that can't reach GitHub."""
-    if src := vise_source():
-        return src
-    zip_path = STATE / VISE_ZIP
-    if not zip_path.is_file():
-        part = zip_path.with_suffix(".part")
-        try:
-            part.parent.mkdir(parents=True, exist_ok=True)
-            req = urllib.request.Request(VISE_URL, headers={"User-Agent": "vi-bench"})
-            with urllib.request.urlopen(req, timeout=60) as r, part.open("wb") as f:
-                shutil.copyfileobj(r, f)
-            part.replace(zip_path)
-        except OSError as e:
-            part.unlink(missing_ok=True)
-            raise RuntimeError(f"VISE {VISE_VERSION} couldn't be downloaded ({e}). Check the internet connection and try again, "
-                               f"or download {VISE_URL} yourself and put the zip into {STATE}") from e
-    try:
-        unpack_vise(zip_path, VISE_CACHE)
-    finally:
-        zip_path.unlink(missing_ok=True)   # unpacked, or not the expected file
-    return VISE_CACHE
-
-
-def unpack_vise(zip_path: Path, dest: Path) -> None:
-    """The files vi-bench needs from the official VISE release zip (checked against its SHA-256)."""
-    import zipfile  # noqa: PLC0415
-    h = hashlib.sha256(zip_path.read_bytes()).hexdigest()
-    if h != VISE_ZIP_SHA256:
-        raise RuntimeError(f"{zip_path} is not the VISE {VISE_VERSION} release (SHA-256 {h[:12]}...)")
-    if dest.exists():
-        shutil.rmtree(dest)
-    with zipfile.ZipFile(zip_path) as z:
-        top = VISE_ZIP[:-4] + "/"
-        want = [*VISE_FILES, *VISE_USER_FILES, "licenses/VISE.txt", "licenses/Luau.txt", "licenses/vicehook.txt"]
-        for n in z.namelist():
-            rel = n[len(top):] if n.startswith(top) else n
-            if not rel or n.endswith("/"):
-                continue
-            if rel in want or any(rel.startswith(d + "/") for d in VISE_DIRS):
-                out = dest / rel
-                out.parent.mkdir(parents=True, exist_ok=True)
-                out.write_bytes(z.read(n))
-    (dest / ".version").write_text(VISE_VERSION)
-
-
-def install_vise(folder: Path) -> list[str]:
-    src = fetch_vise()
-    loader = vise_loader(folder)
-    proxy = folder / loader
-    core = folder / "vise_core.dll"
-    if core.is_file() and file_id(core) != file_id(src / "vise_core.dll"):
-        # the build's own VISE: nothing of it is replaced, and a plugin only fits the version it was made with
-        ver = vise_state(folder).get("version")
-        if ver != VISE_VERSION:
-            raise RuntimeError(f"this build has its own VISE {ver or '(version unknown)'} without the Luau plugin, which vi-bench needs. "
-                               f"vi-bench has the one of {VISE_VERSION} and won't mix versions: install that plugin from the build's own VISE")
-        luau = folder / "plugins" / "vise-luau.asi"
-        luau.parent.mkdir(exist_ok=True)
-        shutil.copy2(src / "plugins" / "vise-luau.asi", luau)
-        return [str(luau)]
-    if proxy.is_file() and (loader != VISE_FILES[0] or not core.is_file()) and file_id(proxy) != file_id(src / "xinput1_4.dll"):
-        raise RuntimeError(f"{proxy} belongs to another mod; vi-bench won't replace it")
-    done = []
-    for f in VISE_FILES:
-        s, d = src / f, folder / (loader if f == VISE_FILES[0] else f)
-        if s.is_file() and (not d.is_file() or file_id(s) != file_id(d)):   # only leftovers of vi-bench's own copy differ here
-            d.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(s, d)
-            done.append(str(d))
-    for f in VISE_USER_FILES:
-        if (src / f).is_file() and not (folder / f).is_file():
-            # VISE writes "Outdated VISE" into the picture when there is a newer one; vi-bench stays with the one it is tested with
-            (folder / f).write_bytes((src / f).read_bytes().rstrip() + b"\nupdate_reminder = false\n")
-            done.append(str(folder / f))
-    for dd in VISE_DIRS:
-        if (src / dd).is_dir() and not (folder / dd).is_dir():
-            shutil.copytree(src / dd, folder / dd)
-            done.append(str(folder / dd))
-    return done
-
-
 def prepare(folder: str | Path) -> dict:
-    """VISE (if missing) plus the vi-bench agent, scene script and fonts."""
-    from bench import has_profile, install, take_snapshot  # noqa: PLC0415
+    """The vi-bench agent and scene script, and in a build with VISE the panel's fonts."""
+    from bench import install  # noqa: PLC0415
     folder = Path(folder).resolve()
-    done = []
-    if not vise_state(folder)["installed"] or not (folder / "plugins" / "vise-luau.asi").is_file():
-        done += install_vise(folder)
-    done += install(folder)
-    if not has_profile() and (rec := load_launch(folder)) and saves_of(folder, rec):
-        done.append(str(take_snapshot(folder)))
+    if why := taken(folder):
+        raise RuntimeError(why)
+    done = install(folder)
     return {"installed": done, "build": detect(folder, lab=False, hash_exe=False)}
+
+
+def vise_note(folder: Path) -> Path:
+    """An earlier vi-bench put VISE into builds, and noted which files those were."""
+    return folder / "vi-bench" / "vise.json"
+
+
+def unprepare(folder: str | Path) -> dict:
+    """Takes out what prepare put into a build. VISE only if it is known to be from vi-bench, unchanged and not used by
+    another mod: `vise` says removed, in_use, changed, or not_ours (the build's own, or from before this was noted)."""
+    from bench import remember_spots  # noqa: PLC0415
+    folder = Path(folder).resolve()
+    plugins, scripts = folder / "plugins", folder / "scripts"
+    try:
+        noted = json.loads(vise_note(folder).read_text(encoding="utf-8"))["files"]
+    except (OSError, ValueError, KeyError):
+        noted = {}
+    noted = {f: i for f, i in noted.items() if (folder / f).resolve().is_relative_to(folder)}
+    removed = []
+
+    def drop(p: Path) -> None:
+        if p.is_dir():
+            shutil.rmtree(p)
+        elif p.is_file():
+            p.unlink()
+        else:
+            return
+        removed.append(str(p))
+
+    remember_spots(folder)   # a spot saved only here isn't lost
+    if host := own_host(folder):
+        drop(host)
+        drop(folder / "vi-bench.log")
+    for p in (plugins / "vibench.asi", scripts / "vibench_m0.luau", scripts / "vibench", scripts / ".data" / "vibench_m0.json"):
+        drop(p)
+    others = [p for p in plugins.glob("*") if p.name.lower() != "vise-luau.asi"] + [p for p in scripts.rglob("*") if p.is_file()]
+    if not (folder / "vise_core.dll").is_file():
+        vise = None
+    elif not noted:
+        vise = "not_ours"
+    elif others:
+        vise = "in_use"
+    elif any(file_id(folder / f) != i for f, i in noted.items() if (folder / f).is_file() and f.lower().endswith((".dll", ".asi"))):
+        vise = "changed"   # updated since: whoever did that wants it
+    else:
+        vise = "removed" if "vise_core.dll" in noted else "not_ours"   # else the build's own, which only got the Luau plugin
+        for f, i in noted.items():
+            if (folder / f).is_file() and file_id(folder / f) == i:
+                drop(folder / f)
+    drop(folder / "vi-bench")   # last: after an error the note is still there for the next try
+    empty = {p for f in noted for p in (folder / f).parents if folder in p.parents} | {scripts / ".data", scripts, plugins}
+    for d in sorted(empty, key=lambda p: -len(p.parts)):
+        with contextlib.suppress(OSError):
+            d.rmdir()   # only if empty
+    return {"removed": removed, "vise": vise, "build": detect(folder, lab=False, hash_exe=False)}
 
 
 def scan(root: str | Path) -> list[str]:

@@ -30,7 +30,8 @@ def linked(manifest: str) -> list[dict]:
         i = todo.pop()
         if i not in seen:
             seen.add(i)
-            todo += [d["pkg"] for d in nodes[i]["deps"] if any(k["kind"] is None for k in d["dep_kinds"])]
+            # Luau's own source comes with a library that is only used while building
+            todo += [d["pkg"] for d in nodes[i]["deps"] if any(k["kind"] is None for k in d["dep_kinds"]) or d["name"].startswith("luau")]
     return [p for p in meta["packages"] if p["id"] in seen and p["source"]]
 
 
@@ -43,22 +44,15 @@ def texts(p: dict) -> list[str]:
     return [t for f in sorted(set(files)) if (t := f.read_text(encoding="utf-8", errors="replace").strip())]
 
 
-def fonts(p: dict) -> list[str]:
-    """The licences of the fonts a library carries (egui's own, built into the launcher)."""
-    d = Path(p["manifest_path"]).parent / "fonts"
-    return [t for f in sorted(d.glob("*.txt")) if (t := f.read_text(encoding="utf-8", errors="replace").strip())]
-
-
-def standard(licence: str, have_fonts: bool) -> tuple[list[str], list[str]]:
-    """The standard texts a licence expression needs, one of each "OR", and the parts without a text. The licences of
-    fonts are in their own files."""
+def standard(licence: str) -> tuple[list[str], list[str]]:
+    """The standard texts a licence expression needs, one of each "OR", and the parts without a text."""
     names, lacking = [], []
     for part in re.split(r"\s+AND\s+", licence):
         options = re.split(r"\s+OR\s+|/", part.strip("() "))
         got = next((o for o in sorted(options, key=lambda o: o != "MIT") if (STANDARD / f"{o}.txt").is_file()), None)
         if got:
             names.append(got)
-        elif not (have_fonts and re.search("font|OFL", part, re.I)):
+        else:
             lacking.append(part)
     return names, lacking
 
@@ -72,13 +66,13 @@ def main(out: str, *manifests: str) -> int:
     lacking = []
     for (name, version), p in sorted(libs.items()):
         who = ", ".join(re.sub(r"\s*<[^>]*>", "", a) for a in p.get("authors") or [])
-        found, font = texts(p), fonts(p)
+        found = texts(p)
         more = []
         if not found and p.get("license"):
-            names, without = standard(p["license"], bool(font))
+            names, without = standard(p["license"])
             more = [(STANDARD / f"{n}.txt").read_text(encoding="utf-8").strip() for n in names]
             lacking += [f"{name} {version} ({x})" for x in without]
-        for t in [*found, *more, *font]:
+        for t in [*found, *more]:
             used.setdefault("\n".join(x.rstrip() for x in t.splitlines()), []).append(f"{name} {version}")
         lines.append(f"{name} {version}  |  {p.get('license') or 'see its text'}  |  {p.get('repository') or 'crates.io'}"
                      + (f"  |  {who}" if who else "") + ("" if found else "  |  no licence file"))

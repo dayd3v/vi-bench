@@ -23,7 +23,11 @@
       "{local}\\darner\\data"
     ]
   },
+  "log": {
+    "compiling": "(?P<making>\\d+) waiting, \\d+ failed; (?P<dropped>\\d+) draws left out"
+  },
   "settings": {
+    "picture": {"values": {"plain": {"{P}_SHARPENING": "off", "{P}_REFLEX": "off", "{P}_DEPTH_OF_FIELD": "0", "{P}_VIGNETTE": "0", "{P}_DARK_EDGES": "0"}}},
     "upscaling": {
       "values": {
         "quality": {

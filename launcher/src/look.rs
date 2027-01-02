@@ -101,12 +101,11 @@ pub enum Tone {
 const STRONG: &str = "strong";
 const NUMBERS: &str = "numbers";
 
-/// Segoe UI for text and Bahnschrift for big numbers, from the PC's own Windows fonts (not shipped);
-/// egui's font where they are missing.
+/// Segoe UI for text, Bahnschrift for big numbers and Consolas for the log, from the PC's own Windows fonts (none are
+/// shipped); Arial, or any font at all, where they are missing.
 fn fonts(ctx: &egui::Context) {
-    let mut f = egui::FontDefinitions::default();
+    let mut f = egui::FontDefinitions::empty();
     let dir = std::env::var_os("WINDIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows")).join("Fonts");
-    let base = f.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
     let mut with = |file: &str, after: &[String]| {
         let mut family = after.to_vec();
         if let Ok(b) = std::fs::read(dir.join(file)) {
@@ -117,10 +116,18 @@ fn fonts(ctx: &egui::Context) {
         }
         family
     };
+    let mut base = with("arial.ttf", &[]);
+    if base.is_empty() {
+        // egui can't draw without a font
+        let any = std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned());
+        base = any.filter(|n| n.to_lowercase().ends_with(".ttf")).map(|n| with(&n, &[])).find(|x| !x.is_empty()).unwrap_or_default();
+    }
     let text = with("segoeui.ttf", &base);
     let strong = with("seguisb.ttf", &text);
     let numbers = with("bahnschrift.ttf", &strong);
+    let log = with("consola.ttf", &text);
     f.families.insert(FontFamily::Proportional, text);
+    f.families.insert(FontFamily::Monospace, log);
     f.families.insert(FontFamily::Name(STRONG.into()), strong);
     f.families.insert(FontFamily::Name(NUMBERS.into()), numbers);
     ctx.set_fonts(f);

@@ -1,4 +1,4 @@
-//! vi-bench's in-game agent: a VISE plugin (`plugins\vibench.asi`).
+//! vi-bench's in-game agent: a VISE plugin (`plugins\vibench.asi`), or its own host (host.rs) in builds without VISE.
 //!
 //! Two jobs, both measurement plumbing; it changes nothing in the game's rendering.
 //!
@@ -14,6 +14,7 @@
 //!    `vise-mnk` uses). `VIBENCH_PAD=xinput` goes straight to the proxy pad, for runners that load SDL3 but
 //!    read Xbox pads only through XInput. A build that offers neither (or `VIBENCH_PAD=keyboard`) gets the space
 //!    bar, and only while its window is in front. Progress goes to `<session>\agent.json`, rewritten atomically on each change.
+//!    `<session>\frames.txt` gets the clock at every frame shown, for when PresentMon can't record.
 //!
 //! Every entry point catches panics: a fault here is logged and ends the agent, never the game.
 
@@ -22,12 +23,19 @@
 use std::ffi::{c_char, c_void};
 use std::fmt::Write as _;
 use std::fs;
+use std::io::Write as _;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, AtomicUsize, Ordering::SeqCst};
 use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+mod game;
+mod host;
+mod panel;
+mod script;
+mod spawn;
 
 // ---------------------------------------------------------------------------------------------
 // VISE C ABI (sdk/include/vise.h), only the prefix of the host table this plugin uses (ABI 1.1).
@@ -127,6 +135,7 @@ pub struct PluginInfo {
 
 const LOG_INFO: i32 = 2;
 const LOG_WARN: i32 = 3;
+const LOG_ERROR: i32 = 4;
 
 // Verified natives (VISE's docs, natives-verified).
 const PLAYER_PED_ID: u64 = 0x6471F11FF69D8A77; // ->h
@@ -148,6 +157,7 @@ extern "system" {
     fn GetModuleHandleW(name: *const u16) -> HModule;
     fn GetProcAddress(module: HModule, name: *const c_char) -> *mut c_void;
     fn QueryPerformanceCounter(out: *mut i64) -> i32;
+    fn QueryPerformanceFrequency(out: *mut i64) -> i32;
     fn GetCurrentProcessId() -> u32;
 }
 
@@ -208,6 +218,13 @@ fn qpc() -> i64 {
     v
 }
 
+/// What `qpc` counts in a second.
+fn qpc_frequency() -> i64 {
+    let mut v = 1i64;
+    unsafe { QueryPerformanceFrequency(&mut v) };
+    v
+}
+
 fn exe_path() -> PathBuf {
     let mut buf = vec![0u16; 32768];
     let n = unsafe { GetModuleFileNameW(std::ptr::null_mut(), buf.as_mut_ptr(), buf.len() as u32) };
@@ -250,7 +267,19 @@ fn keep_env(vars: Vec<(String, String)>) -> Vec<(String, String)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{keep_env, menu_key, script_storage};
+    use super::{keep_env, menu_key, script_storage, Frames};
+    use std::sync::atomic::{AtomicI64, AtomicU64};
+
+    #[test]
+    fn every_frame_is_written_once() {
+        let f = Frames { at: [const { AtomicI64::new(0) }; Frames::LEN], shown: AtomicU64::new(0) };
+        (1..=3).for_each(|q| f.add(q));
+        assert_eq!(f.since(0), ("1\n2\n3\n".into(), 3));
+        assert_eq!(f.since(3), (String::new(), 3));
+        (4..=Frames::LEN as i64 + 5).for_each(|q| f.add(q)); // more than it holds: the oldest are missing, none is wrong
+        let (text, end) = f.since(3);
+        assert_eq!((text.lines().next(), text.lines().count(), end), (Some("6"), Frames::LEN, Frames::LEN as u64 + 5));
+    }
 
     #[test]
     fn other_keys_are_tried_only_after_space() {
@@ -568,6 +597,9 @@ impl Pad {
 
     /// VISE's XInput proxy (`xinput1_4.dll` beside the runner) feeds slot 0.
     fn try_xinput() -> Option<Pad> {
+        if let Some(set) = host::virtual_pad() {
+            return Some(Pad::XInput { set });
+        }
         unsafe {
             let m = GetModuleHandleW(wide("xinput1_4.dll").as_ptr());
             if m.is_null() {
@@ -987,8 +1019,15 @@ fn overlay_loop(label: String) {
     let spin = ["|", "/", "-", "\\"];
     let mut n = 0usize;
     let mut cached = String::new();
+    let mut frames = SESSION.lock().ok().and_then(|g| fs::File::create(g.as_ref()?.dir.join("frames.txt")).ok());
+    let mut read = 0;
     while !STOP.load(SeqCst) {
         n += 1;
+        if let Some(f) = &mut frames {
+            let (new, end) = FRAMES.since(read);
+            read = end;
+            let _ = f.write_all(new.as_bytes());
+        }
         let sp = spin[n % 4];
         if last_emit.elapsed() >= Duration::from_secs(1) {
             let (w, h) = (VIEW_W.load(SeqCst), VIEW_H.load(SeqCst));
@@ -1073,7 +1112,41 @@ fn overlay_loop(label: String) {
     }
 }
 
+// Frame times from inside the game: VISE calls the HUD once for every frame it shows. PresentMon's recording stays
+// the better one (it has the GPU's times); this one needs no rights and no event trace.
+
+/// The clock at each shown frame. Written by the render thread without ever waiting, emptied four times a second.
+struct Frames {
+    at: [AtomicI64; Frames::LEN],
+    shown: AtomicU64,
+}
+
+impl Frames {
+    const LEN: usize = 8192; // a minute at 130 fps: no pause of the writing thread loses a frame
+
+    fn add(&self, qpc: i64) {
+        let n = self.shown.load(SeqCst); // one thread shows the frames
+        self.at[n as usize % Self::LEN].store(qpc, SeqCst);
+        self.shown.store(n + 1, SeqCst);
+    }
+
+    /// The frames since `read`, a line each, and how far that is. Any that were written over are missing.
+    fn since(&self, read: u64) -> (String, u64) {
+        let end = self.shown.load(SeqCst);
+        let mut out = String::new();
+        for n in read.max(end.saturating_sub(Self::LEN as u64))..end {
+            let _ = writeln!(out, "{}", self.at[n as usize % Self::LEN].load(SeqCst));
+        }
+        (out, end)
+    }
+}
+
+static FRAMES: Frames = Frames { at: [const { AtomicI64::new(0) }; Frames::LEN], shown: AtomicU64::new(0) };
+
 extern "C" fn on_hud(_user: *mut c_void, draw: *const DrawApi) {
+    if !host::is_on() {
+        FRAMES.add(qpc()); // as the host, each shown picture counts (panel.rs): this is called less often
+    }
     let _ = catch_unwind(AssertUnwindSafe(|| {
         let Some(d) = (unsafe { draw.as_ref() }) else { return };
         if (d.size as usize) < std::mem::size_of::<DrawApi>() {

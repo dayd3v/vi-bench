@@ -56,13 +56,19 @@ def low(vals: list[float], frac: float) -> float:
     return 1000.0 / st.fmean(s[:n])
 
 
+def recording(run: Path) -> Path:
+    """PresentMon's recording, or the one from inside the game (frames.csv, without GPU times) where there is none."""
+    own = run / "frames.csv"
+    return own if not (run / "presentmon.csv").exists() and own.exists() else run / "presentmon.csv"
+
+
 def load_frames(run: Path):
-    with (run / "presentmon.csv").open(newline="", encoding="utf-8-sig", errors="replace") as f:
+    with recording(run).open(newline="", encoding="utf-8-sig", errors="replace") as f:
         r = csv.DictReader(f)
         h = r.fieldnames or []
         cq, cf, cg, cc = pick(h, QPC_COLS), pick(h, FRAME_COLS), pick(h, GPU_COLS), pick(h, CPU_COLS)
         if not cq or not cf:
-            raise SystemExit(f"{run}: PresentMon CSV lacks a QPC or frame-time column; columns: {h}")
+            raise SystemExit(f"{run}: the recording lacks a QPC or frame-time column; columns: {h}")
         rows = list(r)
     # The game's swap chain: the one with the most presents.
     counts = defaultdict(int)

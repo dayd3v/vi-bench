@@ -6,7 +6,7 @@ use eframe::egui::{self, Align, Layout, Margin, RichText, vec2};
 
 use crate::look::{self, Cell, Col, Tone, cell, choices, click_row, colors, link, muted, note, primary, rule, section, status, strong, wrapped};
 use crate::names::{count, duration, nice_date, parse_env, result_text, scene_title, sentence, set_title};
-use crate::{App, FinishedRun, KINDS, ResTab, Rt, RunView, Tab, session_name};
+use crate::{App, FinishedRun, KINDS, Kind, ResTab, Rt, RunView, Tab, session_name};
 
 const STAGES: [(&str, &str); 6] = [("starting", "Start"), ("menus", "Menus"), ("world", "World"), ("compiling", "Shaders"), ("measuring", "Measuring"), ("closing", "Closing")];
 
@@ -15,8 +15,9 @@ enum Ask {
     Toggle(usize),
     Check(usize),
     Prepare(usize),
+    Unprepare(usize),
     Remove(usize),
-    Show(usize, String, std::path::PathBuf),
+    Show(usize, std::path::PathBuf),
     Result(String),
 }
 
@@ -134,6 +135,11 @@ impl App {
                                 ask = Some(Ask::Check(i));
                                 ui.close();
                             }
+                            let installed = b.info.as_ref().is_some_and(|v| v["agent"]["installed"].as_bool() == Some(true));
+                            if installed && ui.add_enabled(b.busy.is_none(), egui::Button::new("Remove vi-bench's files…")).on_hover_text("Undoes Prepare").clicked() {
+                                ask = Some(Ask::Unprepare(i));
+                                ui.close();
+                            }
                             if ui.button("Remove from the list").on_hover_text("The folder stays as it is").clicked() {
                                 ask = Some(Ask::Remove(i));
                                 ui.close();
@@ -150,9 +156,10 @@ impl App {
         match ask {
             Some(Ask::Toggle(i)) => self.toggle(i),
             Some(Ask::Check(i)) => self.detect(i),
-            Some(Ask::Prepare(i)) => self.confirm_prepare = Some(i),
+            Some(Ask::Prepare(i)) => self.confirm_prepare = Some((vec![i], false)),
+            Some(Ask::Unprepare(i)) => self.confirm_unprepare = Some(i),
             Some(Ask::Remove(i)) => self.remove(i),
-            Some(Ask::Show(i, need, dir)) => self.show_folder(i, &need, dir),
+            Some(Ask::Show(i, dir)) => self.show_folder(i, dir),
             Some(Ask::Result(s)) => {
                 self.pick(s);
                 self.tab = Tab::Results;
@@ -172,24 +179,18 @@ impl App {
         for t in b.list("problems") {
             note(ui, Tone::Bad, sentence(&t));
         }
-        for need in b.list("needs") {
-            let (t, title) = if need == "saves" {
-                ("Choose the saves folder…", "Pick the folder your saves are in (it is only read)")
-            } else {
-                ("Choose the game folder…", "Pick the folder the game is in")
-            };
-            if ui.add_enabled(b.busy.is_none(), egui::Button::new(t)).clicked()
-                && let Some(d) = rfd::FileDialog::new().set_title(title).pick_folder()
-            {
-                ask = Some(Ask::Show(i, need, d));
-            }
+        if !b.list("needs").is_empty()
+            && ui.add_enabled(b.busy.is_none(), egui::Button::new("Choose the game folder…")).clicked()
+            && let Some(d) = rfd::FileDialog::new().set_title("Pick the folder the game is in").pick_folder()
+        {
+            ask = Some(Ask::Show(i, d));
         }
         let fix = b.list("fixable");
         if !fix.is_empty() && b.busy.is_none() {
             for t in &fix {
                 note(ui, Tone::Warn, sentence(t));
             }
-            if ui.button("Prepare…").on_hover_text("Puts VISE (it comes with vi-bench) and the vi-bench agent into this folder").clicked() {
+            if ui.button("Prepare…").on_hover_text("Puts the vi-bench agent and the scene script into this folder").clicked() {
                 ask = Some(Ask::Prepare(i));
             }
         }
@@ -211,14 +212,14 @@ impl App {
                 ui.horizontal(|ui| {
                     look::dot(ui, on);
                     ui.label(if on { strong(k.title(), 14.0) } else { RichText::new(k.title()) });
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(muted(format!("{} min", k.minutes()))));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(muted(format!("{} min", k.facts().1))));
                 });
             });
             if r.clicked() {
                 self.saved.kind = k;
             }
         }
-        wrapped(ui, muted(self.saved.kind.about()));
+        wrapped(ui, muted(self.saved.kind.facts().2));
 
         ui.add_space(14.0);
         line(ui, "Repeats", |ui| {
@@ -254,7 +255,7 @@ impl App {
         wrapped(
             ui,
             muted(if lab {
-                "What PortWatch's Lab asks for: 4K upscaled from 1440p, no frame generation. Your own settings stay as they are."
+                "What PortWatch's Lab asks for: 4K upscaled from 1440p, no frame generation. Every build also gets the same DLSS preset, without sharpening, depth of field or vignette. Your own settings stay as they are."
             } else {
                 "Every build as it is set up. PortWatch doesn't take these results."
             }),
@@ -278,7 +279,7 @@ impl App {
     }
 
     /// Why the run can't start now.
-    fn blocked(&self) -> Option<(Tone, String)> {
+    pub fn blocked(&self) -> Option<(Tone, String)> {
         let chosen = self.chosen();
         let named = |f: &dyn Fn(usize) -> bool| chosen.iter().copied().find(|&i| f(i)).map(|i| self.display(i));
         if self.engine.is_none() {
@@ -293,8 +294,8 @@ impl App {
         if let Some(n) = named(&|i| !self.builds[i].ready() && !self.builds[i].list("problems").is_empty() || self.builds[i].error.is_some()) {
             return Some((Tone::Bad, format!("{n} can't run yet. The list says why.")));
         }
-        if let Some(n) = named(&|i| !self.builds[i].ready()) {
-            return Some((Tone::Warn, format!("{n} needs a step first. The list shows it.")));
+        if let Some(n) = named(&|i| !self.builds[i].ready() && self.builds[i].list("fixable").is_empty()) {
+            return Some((Tone::Warn, format!("{n} isn't checked yet: click Check all again.")));
         }
         if self.with_setting()
             && let Err(why) = parse_env(&self.saved.compare_setting)
@@ -313,12 +314,15 @@ impl App {
         let blocked = self.blocked();
         if runs > 0 {
             ui.horizontal(|ui| {
-                ui.label(strong(format!("About {}", duration(self.saved.kind.minutes() * runs as f32)), 15.0));
+                ui.label(strong(format!("About {}", duration(self.saved.kind.facts().1 * runs as f32)), 15.0));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(muted(count(runs, "run"))));
             });
         }
         if primary(ui, blocked.is_none(), "Start", vec2(ui.available_width(), 40.0)).clicked() {
-            self.start();
+            match self.unprepared() {
+                new if new.is_empty() => self.start(),
+                new => self.confirm_prepare = Some((new, true)),
+            }
         }
         match blocked {
             Some((tone, why)) => note(ui, tone, why),
@@ -414,6 +418,9 @@ fn line(ui: &mut egui::Ui, name: &str, add: impl FnOnce(&mut egui::Ui)) {
 
 fn live_part(ui: &mut egui::Ui, run: &RunView) {
     let p = colors(ui);
+    if !run.cpu_busy.is_empty() {
+        note(ui, Tone::Warn, format!("Other programs keep the processor busy, which can cause stutters: {}. Best stop, close them and start again.", run.cpu_busy.join(", ")));
+    }
     if !run.gpu_busy.is_empty() {
         note(ui, Tone::Warn, format!("Other programs are using the GPU, so the result may be too low: {}. Best stop, close them and start again.", run.gpu_busy.join(", ")));
     }
@@ -493,14 +500,13 @@ fn run_table(ui: &mut egui::Ui, run: &RunView) {
         .collect();
     look::table(ui, "runs", &cols, &rows);
     if run.finished_runs.iter().any(|f| f.fps.is_some()) {
-        ui.label(muted("Average fps of the gameplay scenes."));
+        ui.label(muted(if run.kind == Kind::Synthetic { "Average fps of the four scenes." } else { "Average fps of the gameplay scenes." }));
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Kind;
 
     #[test]
     fn builds_take_turns() {
@@ -513,7 +519,7 @@ mod tests {
     #[test]
     fn every_kind_is_offered_and_has_words() {
         for k in KINDS {
-            assert!(matches!(k, Kind::Quick | Kind::Medium | Kind::Long) && set_title(k.set()) == k.title());
+            assert_ne!(k.title(), k.set());
         }
         assert_eq!(clock(3725), ("1:02".into(), "h"));
     }

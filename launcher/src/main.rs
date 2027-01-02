@@ -25,7 +25,7 @@ use std::time::Instant;
 use eframe::egui;
 use engine::{Engine, Running, background};
 use look::Tone;
-use names::{nice_date, nice_exact, parse_env, sentence, set_title, variant_name};
+use names::{nice_date, nice_exact, parse_env, sentence, set_title, variant_name, words};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -51,38 +51,26 @@ enum Kind {
     // names of run kinds that are gone: without them the saved settings wouldn't load
     #[serde(alias = "Full", alias = "Report", alias = "Endurance", alias = "Stress")]
     Long,
+    Synthetic,
 }
 
-const KINDS: [Kind; 3] = [Kind::Quick, Kind::Medium, Kind::Long];
+const KINDS: [Kind; 4] = [Kind::Quick, Kind::Medium, Kind::Long, Kind::Synthetic];
 
 impl Kind {
-    fn title(self) -> &'static str {
+    /// The engine's name for it, its minutes, and what it is good for.
+    fn facts(self) -> (&'static str, f32, &'static str) {
         match self {
-            Kind::Quick => "Quick check",
-            Kind::Medium => "Medium run",
-            Kind::Long => "Benchmark",
-        }
-    }
-    fn about(self) -> &'static str {
-        match self {
-            Kind::Quick => "One busy street. Shows whether a build works and roughly how fast it is.",
-            Kind::Medium => "The most telling scenes. Enough to judge a single change.",
-            Kind::Long => "Every scene. The full picture, and the run PortWatch takes.",
-        }
-    }
-    fn minutes(self) -> f32 {
-        match self {
-            Kind::Quick => 2.0,
-            Kind::Medium => 5.5,
-            Kind::Long => 7.0,
+            Kind::Quick => ("quick", 2.0, "One busy street. Shows whether a build works and roughly how fast it is."),
+            Kind::Medium => ("medium", 5.5, "The most telling scenes. Enough to judge a single change."),
+            Kind::Long => ("long", 7.0, "Every scene. The full picture, and the run PortWatch takes."),
+            Kind::Synthetic => ("synthetic", 9.0, "Four scenes built out at sea, the same in every run: loading, a crowd, lights and explosions. Heavier than the game itself, and not for PortWatch."),
         }
     }
     fn set(self) -> &'static str {
-        match self {
-            Kind::Quick => "quick",
-            Kind::Medium => "medium",
-            Kind::Long => "long",
-        }
+        self.facts().0
+    }
+    fn title(self) -> &'static str {
+        set_title(self.set())
     }
 }
 
@@ -136,11 +124,19 @@ impl Default for Saved {
     }
 }
 
+/// The same folder as the engine's <state> (m0/launch.py, places).
 fn state_dir() -> PathBuf {
     if cfg!(test) {
         return std::env::temp_dir().join(format!("vi-bench-test-state-{}", std::process::id())); // never the user's own settings
     }
+    if let Some(data) = beside_exe("data").filter(|d| d.join("bench.py").is_file()) {
+        return data.join("user");
+    }
     std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("vi-bench")
+}
+
+fn beside_exe(name: &str) -> Option<PathBuf> {
+    Some(std::env::current_exe().ok()?.parent()?.join(name))
 }
 
 /// The launcher's own settings. A file that can't be understood is kept under another name, not written over.
@@ -305,6 +301,7 @@ struct RunView {
     finished_runs: Vec<FinishedRun>,
     /// Other programs on the GPU when the benchmark began.
     gpu_busy: Vec<String>,
+    cpu_busy: Vec<String>,
     log: Vec<String>,
     result: Option<Value>,
     stopped: bool,
@@ -331,6 +328,7 @@ impl RunView {
             phase_until: None,
             finished_runs: vec![],
             gpu_busy: vec![],
+            cpu_busy: vec![],
             log: vec![],
             result: None,
             stopped: false,
@@ -340,7 +338,7 @@ impl RunView {
     /// A guess at the seconds that are left: from the runs that are done, or from the kind of run before that.
     fn seconds_left(&self) -> f32 {
         let done = self.i.saturating_sub(1) as f32;
-        let each = if done > 0.0 { self.began.duration_since(self.started).as_secs_f32() / done } else { self.kind.minutes() * 60.0 };
+        let each = if done > 0.0 { self.began.duration_since(self.started).as_secs_f32() / done } else { self.kind.facts().1 * 60.0 };
         (each * (self.total.max(1) as f32 - done) - self.began.elapsed().as_secs_f32().min(each)).max(0.0)
     }
 }
@@ -436,7 +434,11 @@ struct App {
     compare_rx: Option<Receiver<Result<Value, String>>>,
     shot: Option<(String, egui::TextureHandle, [usize; 2])>,
     toast: Option<(String, Instant)>,
-    confirm_prepare: Option<usize>,
+    /// Builds to prepare once the user agrees, and whether the run starts after that.
+    confirm_prepare: Option<(Vec<usize>, bool)>,
+    /// The folders still to prepare before the run starts by itself.
+    start_after: Option<Vec<String>>,
+    confirm_unprepare: Option<usize>,
     /// A folder being searched for builds: the folder, whether the user picked it, the answer.
     scanning: Option<(PathBuf, bool, Answer)>,
     /// The builds other launchers have installed, looked for once at the start.
@@ -476,6 +478,8 @@ impl App {
             shot: None,
             toast: None,
             confirm_prepare: None,
+            start_after: None,
+            confirm_unprepare: None,
             scanning: None,
             launchers_rx: None,
             show_about: false,
@@ -677,17 +681,57 @@ impl App {
         ));
     }
 
-    /// The user's answer to what detect couldn't find on this PC: the game's folder (kept for every build) or the saves.
-    fn show_folder(&mut self, i: usize, need: &str, dir: PathBuf) {
+    /// Prepares what is left of `start_after`, one build at a time, then starts the run unless something is in its way.
+    fn prepare_then_start(&mut self) {
+        let Some(left) = &mut self.start_after else { return };
+        if self.builds.iter().any(|b| b.busy.is_some()) || self.sessions_rx.is_some() || self.scanning.is_some() {
+            return;
+        }
+        if let Some(folder) = left.pop() {
+            if let Some(i) = self.builds.iter().position(|b| b.folder == folder) {
+                self.prepare(i);
+            }
+            return;
+        }
+        self.start_after = None;
+        if self.blocked().is_none() && self.unprepared().is_empty() {
+            self.start();
+        }
+    }
+
+    /// The ticked builds that only need Prepare.
+    fn unprepared(&self) -> Vec<usize> {
+        self.chosen().into_iter().filter(|&i| !self.builds[i].ready()).collect()
+    }
+
+    /// Takes vi-bench's files out of a build's folder again.
+    fn unprepare(&mut self, i: usize) {
+        let Some(e) = self.engine.clone() else { return };
+        let folder = self.builds[i].folder.clone();
+        let wake = self.wake();
+        self.builds[i].busy = Some("cleaning up");
+        self.builds[i].rx = Some(background(
+            move || {
+                let r = e.call(&["unprepare", "--folder", &folder])?;
+                if r["exit_code"].as_i64() != Some(0) {
+                    return Err(r["reason"].as_str().unwrap_or("The files couldn't be removed").to_string());
+                }
+                e.call(&["detect", "--folder", &folder])
+            },
+            wake,
+        ));
+    }
+
+    /// The user's answer to what detect couldn't find on this PC: the game's folder (kept for every build).
+    fn show_folder(&mut self, i: usize, dir: PathBuf) {
         let Some(e) = self.engine.clone() else { return };
         let (folder, dir) = (self.builds[i].folder.clone(), dir.to_string_lossy().to_string());
         let wake = self.wake();
-        let saves = need == "saves";
         self.builds[i].busy = Some("checking");
         self.builds[i].answers = true;
         self.builds[i].rx = Some(background(
             move || {
-                let r = e.call(&if saves { ["snapshot", "--saves", &dir] } else { ["game", "--folder", &dir] })?;
+                let r = e.call(&["game", "--folder", &dir])?;
                 if r["exit_code"].as_i64() != Some(0) {
                     return Err(r["reason"].as_str().unwrap_or("That folder doesn't work").to_string());
                 }
@@ -809,7 +853,7 @@ impl App {
     /// A report card, read once per file (not every frame).
     fn report(&mut self, path: &str) -> Option<Value> {
         if self.card_cache.as_ref().map(|(p, _)| p != path).unwrap_or(true) {
-            self.card_cache = Some((path.to_string(), read_json(path)));
+            self.card_cache = Some((path.to_string(), read_json(path).map(|card| moved(card, path))));
         }
         self.card_cache.as_ref().and_then(|(_, v)| v.clone())
     }
@@ -901,6 +945,7 @@ impl App {
                 self.detect(i);
             }
         }
+        self.prepare_then_start();
         if let Some(rx) = &self.sessions_rx
             && let Ok(r) = rx.try_recv()
         {
@@ -945,9 +990,8 @@ impl App {
                             run.total = ev["total"].as_u64().unwrap_or(0);
                             run.session = ev["session"].as_str().map(String::from);
                         }
-                        "gpu_busy" => {
-                            run.gpu_busy = ev["programs"].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).map(String::from).collect()).unwrap_or_default();
-                        }
+                        "cpu_busy" => run.cpu_busy = words(&ev["programs"]).iter().map(ToString::to_string).collect(),
+                        "gpu_busy" => run.gpu_busy = words(&ev["programs"]).iter().map(ToString::to_string).collect(),
                         "run_start" => {
                             let i = ev["i"].as_u64().unwrap_or(0);
                             if i != run.i {
@@ -1024,6 +1068,27 @@ fn session_name(folder: &str) -> Option<String> {
     Some(Path::new(folder).file_name()?.to_str()?.to_string())
 }
 
+/// A report card names its files with full paths. In a results folder that was moved since, those lead to where it is now.
+fn moved(mut card: Value, path: &str) -> Value {
+    fn walk(v: &mut Value, old: &str, here: &str) {
+        match v {
+            Value::String(s) => {
+                if let Some(rest) = s.strip_prefix(old).filter(|r| r.is_empty() || r.starts_with('\\')) {
+                    *s = format!("{here}{rest}");
+                }
+            }
+            Value::Array(a) => a.iter_mut().for_each(|v| walk(v, old, here)),
+            Value::Object(o) => o.values_mut().for_each(|v| walk(v, old, here)),
+            _ => {}
+        }
+    }
+    let here = Path::new(path).parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+    if let Some(old) = card["session"].as_str().map(String::from).filter(|old| !old.is_empty() && *old != here) {
+        walk(&mut card, &old, &here);
+    }
+    card
+}
+
 fn read_json(path: &str) -> Option<Value> {
     std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(&t).ok())
 }
@@ -1058,6 +1123,7 @@ impl App {
         }
         self.toast_line(ctx);
         self.prepare_dialog(ctx);
+        self.unprepare_dialog(ctx);
         self.about_window(ctx);
         self.close_dialog(ctx, running);
     }
@@ -1079,7 +1145,7 @@ impl App {
                     }
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if look::link(ui, "About").on_hover_text("Built on VISE by letilav0, and more").clicked() {
+                    if look::link(ui, "About").on_hover_text("What vi-bench is built on").clicked() {
                         self.show_about = true;
                     }
                     if self.engine.is_none() {
@@ -1205,6 +1271,8 @@ mod tests {
         assert_eq!(shown, [("A", "20260102-000000:a", 30.0), ("B", "20260102-000000:b", 40.0)]);
         assert_eq!(app.last["c:\\\\a"].fps, 30.0, "the newest Benchmark counts, not the shorter run after it");
         assert_eq!(session_name("C:\\r\\two\\20260102-000000").as_deref(), Some("20260102-000000"));
+        let card = json!({"session": "C:\\r\\s", "screenshot": "C:\\r\\s\\p.png", "frame_log": {"path": "C:\\r\\s2\\l.csv"}});
+        assert_eq!(moved(card, "D:\\new\\s\\report.json"), json!({"session": "D:\\new\\s", "screenshot": "D:\\new\\s\\p.png", "frame_log": {"path": "C:\\r\\s2\\l.csv"}}));
     }
 
     /// A setting on one build gives two lines with two names.

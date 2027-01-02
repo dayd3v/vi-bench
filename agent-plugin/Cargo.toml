@@ -1,9 +1,9 @@
 [package]
 name = "vibench-agent"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 rust-version = "1.88"
-description = "vi-bench's in-game agent: a VISE plugin that records how the runner was launched and, in benchmark runs, presses through the menus until the player is in the world"
+description = "vi-bench's in-game agent: a VISE plugin, or its own script host in builds without VISE, that records how the runner was launched and, in benchmark runs, presses through the menus until the player is in the world"
 license = "MIT"
 publish = false
 
@@ -11,6 +11,11 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
+mlua = { version = "0.12", default-features = false, features = ["luau", "vendored", "send"] }
+serde_json = "1"
+
+[build-dependencies]
+cc = "1"
 
 [profile.release]
 opt-level = 2

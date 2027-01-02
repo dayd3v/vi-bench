@@ -1,6 +1,6 @@
 [package]
 name = "vi-bench"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT"
@@ -8,7 +8,7 @@ publish = false
 
 [dependencies]
 arboard = { version = "3.7.0", features = ["image-data"] }
-eframe = "0.33"
+eframe = { version = "0.33", default-features = false, features = ["accesskit", "glow"] }
 open = "5.4.5"
 png = "0.18.1"
 rfd = "0.18.0"

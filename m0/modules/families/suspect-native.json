@@ -26,6 +26,7 @@
     ]
   },
   "settings": {
+    "picture": {"values": {"plain": {"{P}_SHARPENING": "off", "{P}_REFLEX": "off", "{P}_DEPTH_OF_FIELD": "0", "{P}_NO_DOF": "1", "{P}_NO_VIGNETTE": "1", "{P}_DARK_EDGES": "0", "{P}_NO_SCREEN_GRADIENT": "1"}}},
     "rt": {
       "note": "On unless told otherwise.",
       "values": {

@@ -28,6 +28,8 @@
     ]
   },
   "settings": {
+    "picture": {"note": "Forks read one of the two names for depth of field and ignore what they don't know.", "values": {"plain": {"{P}_SHARPENING": "off", "{P}_REFLEX": "off", "{P}_DEPTH_OF_FIELD": "0", "{P}_DOF": "0", "{P}_VIGNETTE": "0", "{P}_DARK_EDGES": "0"}}},
+    "dlss_model": {"env": {"{P}_DLSS_PRESET": "{value}"}},
     "output": {"env": {"{P}_RESOLUTION": "{value}"}},
     "upscaling": {
       "note": "Most take the scale as a number only; 2/3 is Quality.",
@@ -50,6 +52,7 @@
     "compiling": "dropped per frame: (?P<dropped>\\d+) without a host pipeline \\((?P<making>\\d+) being made\\)",
     "refused": "settings: (?P<var>\\w+)=(?P<value>.*?) is not a value this option takes",
     "render": "feature made render=(?P<render>\\d+x\\d+) output=(?P<output>\\d+x\\d+)",
+    "waits": "^(?P<time>\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(?:\\.\\d+)?)Z\\s.*?: a draw waited (?P<ms>\\d+) ms for it",
     "draws": "^(?P<time>\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(?:\\.\\d+)?)Z\\s+INFO [a-z]+_gpu::host: .*?(?P<draws>\\d+) draws/frame"
   }
 }

@@ -4,9 +4,39 @@ vi-bench benchmarks Xbox Series X/S translation layers on PC. You tick the build
 
 ![The Results page of vi-bench with the average fps, 1% low, stutters and memory of one build, and the fps of every scene](docs/images/launcher.png)
 
-I use it to compare builds on my own PC, and those [results](#results) are below. You can download it from [Releases](https://github.com/dayd3v/vi-bench/releases). [Getting started](#getting-started) explains how to use it.
+I use it to compare builds on my own PC, and those [results](#results) are below.
 
 vi-bench doesn't include the game or any builds, and it isn't affiliated with Microsoft, any game publisher or the people who make the builds.
+
+## Getting started
+
+You need Windows 11 and the game already running on your PC with one of the [supported builds](#supported-builds). You don't need a save: vi-bench plays on its own. Windows 10 will probably work, but I haven't tried it.
+
+1. Download the zip from [Releases](https://github.com/dayd3v/vi-bench/releases), unpack it into a folder of your own (not `Program Files`) and start `vi-bench.exe`. Windows may show a warning because the program isn't signed.
+2. Click **Add builds** and pick the folder of a build, or a folder with several builds in it. If you use AmericasLauncher, its builds are already in the list.
+3. Close your browser, videos and anything else that uses the GPU.
+4. Tick the builds, choose a run and click **Start**. For a new build, vi-bench asks before it adds the [files it needs](#files-added-to-a-build). Leave the mouse and keyboard alone until the game has closed.
+
+| Run | What it plays | Time per build |
+|---|---|---|
+| Quick check | one busy street | 2 min |
+| Medium run | five scenes | 5.5 min |
+| Benchmark | all eight scenes | 7 min |
+| Synthetic run | four scenes built out at sea | 9 min |
+
+The synthetic run builds its own scenes from nothing: a drive along a road that keeps loading, a crowd, lights and glass at night, and explosions. Everything stands and happens at the same place and time in every run, so it compares builds under a heavy load that the city can't repeat exactly. It says little about how the game itself plays, so it isn't part of the PortWatch report. It doesn't run on a build that has VISE older than 1.0.
+
+Runs use the settings PortWatch asks for, which are 4K upscaled from 1440p with ray tracing on and no frame generation. So that the results of different builds and PCs compare, vi-bench also uses DLSS preset K, which NVIDIA recommends for this resolution scale on every RTX card, and turns off sharpening, Reflex, depth of field and vignette where a build lets it. If you'd rather test with a build's own settings, choose **My own** under Settings.
+
+The first start of a build takes longer because it has to compile its shaders. Expect anything from a few minutes to an hour.
+
+If you test several builds, they take turns, and vi-bench tells you whether the difference between them is bigger than the noise. It needs at least two runs of each build for that. Two is the default. Use three or five if you're after differences below about 4%.
+
+Results are saved in the `results` folder next to `vi-bench.exe`. After a Benchmark you also get a screenshot, a frame-time log and all the values for a [PortWatch Lab](https://portwatch-vi.xyz/lab/) report. vi-bench doesn't submit anything. The only thing it downloads is PortWatch's public build list, so it can recognise your builds.
+
+### AmericasLauncher
+
+vi-bench finds the builds and game folder of an installed AmericasLauncher and doesn't change its settings. For the portable version, add AmericasLauncher's own folder once with **Add builds**. If a build gets updated, you may have to click **Prepare** again.
 
 ## Results
 
@@ -137,34 +167,6 @@ The average covers ten measurements from eight scenes, including the two empty o
 
 [results.json](results/2026-12-29/results.json) also has the 1% low and GPU time of every scene.
 
-## Getting started
-
-You need Windows 11 and the game already running on your PC with one of the [supported builds](#supported-builds), including at least one save. Windows 10 will probably work, but I haven't tried it.
-
-1. Download the zip from [Releases](https://github.com/dayd3v/vi-bench/releases), unpack it and start `vi-bench.exe`. Windows may show a warning because the program isn't signed.
-2. Click **Add builds** and pick the folder of a build, or a folder with several builds in it. If you use AmericasLauncher, its builds are already in the list.
-3. If a build shows a **Prepare** button, click it. This installs the [files vi-bench needs](#files-added-to-a-build) into that build. The first time, it also downloads the script extender VISE, so you need to be online.
-4. Close your browser, videos and anything else that uses the GPU.
-5. Tick the builds, choose a run and click **Start**. Leave the mouse and keyboard alone until the game has closed.
-
-| Run | What it plays | Time per build |
-|---|---|---|
-| Quick check | one busy street | 2 min |
-| Medium run | five scenes | 5.5 min |
-| Benchmark | all eight scenes | 7 min |
-
-Runs use the settings PortWatch asks for, which are 4K upscaled from 1440p with ray tracing on and no frame generation. If you'd rather test with a build's own settings, choose **My own** under Settings.
-
-The first start of a build takes longer because it has to compile its shaders. Expect anything from a few minutes to an hour.
-
-If you test several builds, they take turns, and vi-bench tells you whether the difference between them is bigger than the noise. It needs at least two runs of each build for that. Two is the default. Use three or five if you're after differences below about 4%.
-
-Results are saved in `Documents\vi-bench\results`. After a Benchmark you also get a screenshot, a frame-time log and all the values for a [PortWatch Lab](https://portwatch-vi.xyz/lab/) report. vi-bench doesn't submit anything. The only things it downloads are PortWatch's public build list, so it can recognise your builds, and VISE.
-
-### AmericasLauncher
-
-vi-bench finds the builds, game folder and saves of an installed AmericasLauncher and doesn't change its settings. For the portable version, add AmericasLauncher's own folder once with **Add builds**. If a build gets updated, you may have to click **Prepare** again.
-
 ## Supported builds
 
 I've done full runs with these:
@@ -209,25 +211,42 @@ Some builds don't ship with DLSS. If you have an NVIDIA card, create a folder ca
 
 ### Saves
 
-vi-bench copies your saves and plays on the copy. While the game is running it checks the originals every 5 seconds, and it closes the game if they change.
+vi-bench always plays on a save of its own, so every PC starts from the same point and yours is never used. In case a build ignores that, vi-bench checks your saves every 5 seconds while the game is running and closes the game if they change.
+
+### Its own folder
+
+vi-bench keeps everything in the folder you unpacked:
+
+| | |
+|---|---|
+| `vi-bench.exe` | the program |
+| `results\` | your results |
+| `data\` | what the program needs. Your settings are in `data\user`, so don't pass this folder on. |
+
+You can move the folder to another place or drive at any time. To update, unpack the new version over the old one. Your results and settings stay.
+
+Version 1.0.0 kept its files elsewhere. If you used it, unpack the new version into a new folder, add your builds again and move your results from `Documents\vi-bench\results` into `results`. Then you can delete the old folder, `Documents\vi-bench` and `%LOCALAPPDATA%\vi-bench`.
 
 ### Files added to a build
 
-**Prepare** puts these files next to the build's exe:
+Before a build's first run, or when you click **Prepare**, vi-bench puts these files next to its exe:
 
 | Files | Purpose |
 |---|---|
-| `xinput1_4.dll` (`winmm.dll` for Suspect Native), `vise_core.dll`, `ViceHook.dll`, `vise-bundle.json`, `vise.ini`, `plugins\vise-luau.asi`, `profiles\` | VISE, the script extender that runs the benchmark, downloaded from its official release. Skipped if the build already has it. |
-| `plugins\vibench.asi`, `scripts\vibench_m0.luau`, `scripts\vibench\`, `scripts\.data\vibench_m0.json` | the benchmark itself |
+| `xinput1_4.dll` (`winmm.dll` for Suspect Native), `scripts\vibench_m0.luau`, `scripts\.data\vibench_m0.json`, `vi-bench.log` | the benchmark itself. If the build has the script extender VISE, vi-bench uses that and adds `plugins\vibench.asi` and `scripts\vibench\` instead of the DLL and the log. |
 | `vi-bench\` | launch settings and, for some builds, compiled shaders. It contains folder paths and your Windows user name, so don't share it. |
 
-To undo this, close the game and delete the files in the last two rows. Delete the VISE files as well if the build didn't have VISE before, but keep them if you use other mods. To remove vi-bench completely, also delete its own folder and `%LOCALAPPDATA%\vi-bench`.
+To undo this, close the game, click **…** next to the build and choose **Remove vi-bench's files**. Version 1.0.0 also installed VISE. vi-bench can't tell that from one you installed, so it stays. If you don't need it, delete `xinput1_4.dll` (`winmm.dll` for Suspect Native), `vise_core.dll`, `ViceHook.dll`, `vise-bundle.json`, `vise.ini`, `plugins\vise-luau.asi` and `profiles\` yourself. To remove vi-bench completely, delete its folder.
 
-### NVIDIA shader memory
+### Admin rights
 
-By default the NVIDIA driver gives a program less shader memory than these builds need, and they can crash because of it. Most builds raise the limit in their own launcher, which vi-bench skips. It sets the limit to 2 GB for each build instead, and Windows asks for admin rights when it does. You can say no and the run will still start.
+vi-bench runs without them. Before the first run of a build, Windows may ask once, for one or both of these. You can say no to it and the run still starts.
 
-The setting stays after the run. To reset it, open a terminal in vi-bench's `engine` folder and run:
+**Recording frame times.** Windows only lets members of its group "Performance Log Users" do that, so vi-bench adds your account to it if it isn't in there. This counts once you've signed out of Windows and back in. Until then, or if you say no, vi-bench counts the frames inside the game. You get the same fps numbers, but no GPU times and no frame-time log. If you say no, it won't ask for this again. To leave the group, open PowerShell as administrator and run `Remove-LocalGroupMember -SID S-1-5-32-559 -Member $env:USERNAME`.
+
+**NVIDIA shader memory.** By default the NVIDIA driver gives a program less shader memory than these builds need, and they can crash because of it. Most builds raise the limit in their own launcher, which vi-bench skips. It sets the limit to 2 GB for each build instead, and Windows asks for admin rights when it does. You can say no and the run will still start.
+
+The setting stays after the run. To reset it, open a terminal in vi-bench's `data` folder and run:
 
 ```
 python\python.exe bench.py shader-memory --folder "<build folder>" --reset
@@ -235,7 +254,7 @@ python\python.exe bench.py shader-memory --folder "<build folder>" --reset
 
 ## Troubleshooting
 
-**"Windows doesn't let this account record frame times"**: open PowerShell as administrator, run the command shown in the message, then sign out of Windows and back in.
+**The result has no GPU times**: PresentMon couldn't record, so the frames were counted inside the game. If you've just allowed vi-bench to record, sign out of Windows and back in. Otherwise another program, such as a hardware monitor, is blocking PresentMon: close it or restart the PC.
 
 **The game crashes with `0x887A0005`**: on an NVIDIA card, run it again and accept the admin prompt for the shader memory.
 
@@ -262,6 +281,6 @@ To add a build you write a small JSON file and do two test runs. [AGENTS.md](AGE
 
 ## Credits
 
-vi-bench is built on [VISE](https://github.com/letilav0/VISE) by letilav0. It also uses Intel's PresentMon, Python and egui. The licences are listed in [third_party/CREDITS.txt](third_party/CREDITS.txt).
+What vi-bench knows about the game's scripts comes from [VISE](https://github.com/letilav0/VISE) by letilav0. It also uses Intel's PresentMon, Python and egui. The licences are listed in [third_party/CREDITS.txt](third_party/CREDITS.txt).
 
 vi-bench itself is released under the [MIT licence](LICENSE).

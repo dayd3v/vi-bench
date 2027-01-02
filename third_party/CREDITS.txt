@@ -3,29 +3,30 @@ Credits
 vi-bench stands on other people's work. Thank you.
 
 VISE 1.1.0, by letilav0 (https://github.com/letilav0/VISE)
-  The script extender everything in the game runs on: it loads the scene script (Luau) and gives it the game's
-  natives, spawn control and storage. vi-bench doesn't ship it: Prepare downloads the official release and installs
-  the parts it needs, unchanged.
-  Licence: MIT
+  A script extender. What vi-bench knows about the game's scripts and functions for its own script host
+  (agent-plugin/src/game.rs, natives.txt) comes from VISE's source. VISE itself isn't shipped or downloaded; in a
+  build that has it, vi-bench runs as its plugin.
+  Licence: MIT, VISE-LICENSE.txt
+
+Luau, by Roblox Corporation, with Lua by Lua.org, PUC-Rio (https://luau.org), through mlua
+  Runs the scene script in vi-bench's own script host.
+  Licence: MIT, Luau-LICENSE.txt
 
 PresentMon, by Intel Corporation (https://github.com/GameTechDev/PresentMon)
   Frame times and GPU busy time.
   Licence: MIT, PresentMon-LICENSE.txt
 
 Python (embeddable), by the Python Software Foundation (https://www.python.org)
-  Runs the engine.
-  Licence: PSF licence, engine\python\LICENSE.txt in a package
+  Runs the engine. A release has only the parts vi-bench uses: the other modules and libraries are left out, nothing
+  else is changed.
+  Licence: PSF licence, data\python\LICENSE.txt in a release
 
 egui / eframe, by Emil Ernerfeldt and contributors (https://github.com/emilk/egui)
   The launcher window.
   Licence: MIT or Apache-2.0
 
-Fonts inside the launcher (they come with egui): Ubuntu Light (UFL 1.0), Noto Emoji (OFL 1.1), Hack (MIT and Bitstream
-Vera) and emoji-icon-font (MIT)
-  Licences: third_party\Rust-LICENSES.txt in a package, under epaint_default_fonts
-
 Other Rust libraries, built into the launcher, the screenshot helper and the in-game agent
-  Authors and licences: third_party\Rust-LICENSES.txt in a package
+  Authors and licences: data\third_party\Rust-LICENSES.txt in a release
 
 Ideas borrowed, no code: ReVIve's benchmark (spot format, statistics, pressing through menus), and PortWatch Lab
 (https://portwatch-vi.xyz/lab/) for the report rules.

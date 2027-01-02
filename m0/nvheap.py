@@ -2,18 +2,13 @@
 
 DirectX 12 gives a program 512 MB of it. These builds need more: with too little they lose the graphics card
 (0x887A0005) in the middle of a scene. Their own launchers raise it, but vi-bench starts the game without them.
-So every run has the same 2 GB. Reading needs no rights, changing it needs an administrator: Windows asks once per
+So every run has the same 2 GB. Reading needs no rights, changing it needs an administrator (admin.py): Windows asks once per
 program, and the setting stays until it is taken back (`bench.py shader-memory --folder DIR --reset`).
 
 Nothing else in the driver is touched. Without an NVIDIA card there is nothing to do."""
 from __future__ import annotations
 
 import ctypes
-import json
-import subprocess
-import sys
-import tempfile
-from ctypes import wintypes as w
 from pathlib import Path
 
 SETTING = 0x001ABC0F
@@ -155,39 +150,3 @@ def change(exes, mib: int | None) -> None:
         for e in exes:
             d.write(e, mib) if mib else d.reset(e)
         d.save()
-
-
-class _Execute(ctypes.Structure):
-    _fields_ = [("cbSize", w.DWORD), ("fMask", w.ULONG), ("hwnd", w.HWND), ("lpVerb", w.LPCWSTR), ("lpFile", w.LPCWSTR),
-                ("lpParameters", w.LPCWSTR), ("lpDirectory", w.LPCWSTR), ("nShow", ctypes.c_int), ("hInstApp", w.HINSTANCE),
-                ("lpIDList", ctypes.c_void_p), ("lpClass", w.LPCWSTR), ("hkeyClass", w.HKEY), ("dwHotKey", w.DWORD),
-                ("hIcon", w.HANDLE), ("hProcess", w.HANDLE)]
-
-
-def ask_and_change(exes, mib: int | None) -> str | None:
-    """`change` in a process of its own with administrator rights: Windows asks the user. Returns what went wrong."""
-    with tempfile.TemporaryDirectory(prefix="vi-bench-") as tmp:
-        report = Path(tmp) / "report.json"
-        args = subprocess.list2cmdline(["-I", str(Path(__file__).resolve()), str(report), str(mib or 0), *exes])
-        x = _Execute(cbSize=ctypes.sizeof(_Execute), fMask=0x40 | 0x400, lpVerb="runas", lpFile=sys.executable, lpParameters=args, nShow=0)
-        shell = ctypes.WinDLL("shell32", use_last_error=True)
-        if not shell.ShellExecuteExW(ctypes.byref(x)):
-            code = ctypes.get_last_error()
-            return "the administrator prompt was declined" if code == 1223 else f"Windows didn't start it with administrator rights (error {code})"
-        k = ctypes.windll.kernel32
-        k.WaitForSingleObject.argtypes, k.CloseHandle.argtypes = [w.HANDLE, w.DWORD], [w.HANDLE]
-        k.WaitForSingleObject(x.hProcess, 30_000)
-        k.CloseHandle(x.hProcess)
-        try:
-            return json.loads(report.read_text(encoding="utf-8")).get("error")
-        except (OSError, json.JSONDecodeError):
-            return "the change was not confirmed"
-
-
-if __name__ == "__main__":   # started by ask_and_change
-    error = None
-    try:
-        change(sys.argv[3:], int(sys.argv[2]) or None)
-    except (OSError, NvError) as e:
-        error = str(e)
-    Path(sys.argv[1]).write_text(json.dumps({"error": error}), encoding="utf-8")

@@ -12,6 +12,7 @@
     ]
   },
   "settings": {
+    "picture": {"values": {"plain": {"{P}_SHARPENING": "off", "{P}_REFLEX": "off", "{P}_NO_VIGNETTE": "1"}}},
     "rt": {
       "note": "No switch for it: always on.",
       "values": {

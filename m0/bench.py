@@ -4,25 +4,24 @@ Windows, Python 3.11, standard library only. The launcher (../launcher) drives i
 use the same commands (see ../AGENTS.md). Each command prints one JSON object as its last stdout line;
 progress goes to stderr.
 
-  prepare --folder DIR     installs VISE (bundled with vi-bench), the agent and the scene script, the
-                           scene spots, and takes the save snapshot if there is none
+  prepare --folder DIR     installs the agent and the scene script, and the
+                           scene spots
   detect --folder DIR      what a build folder is and what it still needs
   scan --folder DIR        build folders in DIR
   game [--folder DIR]      where the game is; --folder says it when it isn't found, once for every build
-  snapshot --runner DIR    copies the player's saves into a benchmark profile; --saves DIR says where they are
-                           (%LOCALAPPDATA%\\vi-bench\\profiles); your own save folder is only read
   run --plan FILE          {"set", "runs", "variants": [{"name", "runner", "env"}], "rt", "own_settings", "mute"}; variants may be different build folders
   run --runner DIR --variant NAME[:K=V,...] [--variant ...] [--runs N] [--set SET]
-                           every run: a fresh copy of the profile, the runner started as recorded plus
+                           every run: a fresh copy of vi-bench's own save, the runner started as recorded plus
                            the Lab settings and the variant's switches, menus pressed, the scenes played
                            and captured, the game closed. Variants interleave (A B A B). Ends with Welch
                            95 % verdicts per phase and a PortWatch report card per variant.
   report --runner DIR      one benchmark run of one build for PortWatch
+  unprepare --folder DIR   takes out of a build folder what Prepare put there
   sessions / compare A B   past results; two results (SESSION[:VARIANT]) against each other
   explore / savespot KIND  the game left open for picking scene spots; save the current one
 
 --events (before the command) prints JSON-lines progress on stdout for the GUI: {"ev": "log" | "plan" |
-"gpu_busy" | "run_start" | "stage" | "marker" | "shot" | "run_end" | "result", ...}; the last line is still the result.
+"gpu_busy" | "cpu_busy" | "run_start" | "stage" | "marker" | "shot" | "run_end" | "result", ...}; the last line is still the result.
 
 Exit codes: 0 done; 1 setup error; 3 some runs failed (results for the rest); 4 every run failed;
 9 another benchmark is running (lock).
@@ -47,6 +46,7 @@ import sys
 import re
 import threading
 import time
+import winreg
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
@@ -54,6 +54,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
 sys.path.insert(0, str(HERE))
+import admin  # noqa: E402
 import analyze_m0  # noqa: E402
 import audio  # noqa: E402
 import builds  # noqa: E402
@@ -64,8 +65,8 @@ import modules  # noqa: E402
 import nvheap  # noqa: E402
 import procmem  # noqa: E402
 
-STATE = Path(os.environ.get("VIBENCH_STATE") or Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "vi-bench")
-# Packaged (engine\ next to the launcher): the plugin and PresentMon sit in the engine folder.
+STATE, SESSIONS_DEFAULT = launch.STATE, launch.SESSIONS_DEFAULT
+# In a release the plugin, PresentMon and the screenshot helper sit beside this file.
 # From the repository: the plugin's cargo build and the tools folder next to vi-bench.
 PLUGIN_BUILD = next((p for p in (HERE / "plugin" / "vibench_agent.dll",
                                  REPO / "agent-plugin" / "target" / "release" / "vibench_agent.dll") if p.is_file()),
@@ -75,25 +76,11 @@ FONT_DIRS = [Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"]
 PRESENTMON_DEFAULT = next((p for d in (HERE / "presentmon", REPO.parent / "tools" / "PresentMon")
                            for p in sorted(d.glob("PresentMon*x64.exe"), reverse=True)),
                           REPO.parent / "tools" / "PresentMon" / "PresentMon-x64.exe")
-SHOT_EXE = next((p for p in (REPO / "launcher" / "target" / "release" / "vibench-shot.exe", HERE / "vibench-shot.exe",
-                             HERE.parent / "vibench-shot.exe") if p.is_file()), None)
-
-
-def sessions_default(here: Path = HERE) -> Path:
-    """Where results go: VIBENCH_SESSIONS, else (a package: the plugin is in the engine folder) the same Documents
-    folder the launcher uses, so its list shows command-line runs too, else m0\\sessions."""
-    if os.environ.get("VIBENCH_SESSIONS"):
-        return Path(os.environ["VIBENCH_SESSIONS"])
-    if (here / "plugin" / "vibench_agent.dll").is_file():
-        return Path.home() / "Documents" / "vi-bench" / "results"
-    return here / "sessions"
-
-
-SESSIONS_DEFAULT = sessions_default()
+SHOT_EXE = next((p for p in (REPO / "launcher" / "target" / "release" / "vibench-shot.exe", HERE / "vibench-shot.exe") if p.is_file()), None)
 EVENTS = False
 # Set once nobody reads our output any more: the launcher was closed or crashed. Nothing is printed from then on.
 LISTENER_GONE = threading.Event()
-# Set when the launcher asks for a stop (the line "stop" on stdin, with --events).
+# Set when somebody asks for a stop: the line "stop" on stdin (with --events), or `bench.py stop`.
 STOP = threading.Event()
 _print_lock = threading.Lock()
 
@@ -101,9 +88,10 @@ _print_lock = threading.Lock()
 # writable data folder from a variable of its own.
 DATA_DIR_ENV = tuple(f.data_dir_env for f in modules.FAMILIES.values())
 TITLE_ID = "7952987A"
-# What a profile copies from <data>\<title>: progress and the game's own settings. Not temp,
-# crash logs or the user's settings backups.
-PROFILE_ITEMS = ("saves", "settings.ini", "storage")
+SAVE = Path(__file__).resolve().parent / "save"   # what every run plays on, so all PCs start alike
+# What is the user's in <data>\<title> and watched during a run: progress, and the game's own settings.
+OWN_SETTINGS = ("settings.ini", "storage")
+WATCHED = ("saves", *OWN_SETTINGS)
 # Recorded variables that would disturb a measurement: scripted pad input and timed setting changes.
 DEFAULT_UNSET = tuple(k for f in modules.FAMILIES.values() for k in f.drop)
 
@@ -161,13 +149,90 @@ def watch_stdin() -> None:
     threading.Thread(target=loop, daemon=True).start()
 
 
+class Progress:
+    """How far this process's benchmark is, in STATE/progress.json, so that `status` and `stop` work from any other
+    process. The file stays when it ends: `status` then says how. Never worth a run: what can't be written is left out."""
+
+    def __init__(self) -> None:
+        self.now: dict | None = None
+        self.lock = threading.Lock()
+
+    def begin(self) -> None:
+        """With bench.lock held. A request to stop that is still there was meant for an earlier benchmark."""
+        with self.lock:
+            with contextlib.suppress(OSError):
+                stop_file().unlink(missing_ok=True)
+            self.now = {"pid": os.getpid(), "born": procmem.born(os.getpid()),
+                        "started": datetime.now().isoformat(timespec="seconds"), "run": 0, "stage": "starting"}
+            self.write()
+        threading.Thread(target=self.wait_for_stop, args=(self.now,), daemon=True).start()
+
+    def event(self, ev: str, kw: dict) -> None:
+        with self.lock:
+            if self.now is None:
+                return
+            if ev == "plan":
+                self.now.update(session=kw["session"], set=kw["set"], runs_planned=kw["total"], runs_done=0,
+                                variants=[v["name"] for v in kw["variants"]])
+            elif ev == "run_start":
+                self.now.update(run=kw["i"], variant=kw["variant"], attempt=kw["attempt"], stage="starting", scene=None)
+            elif ev == "stage":
+                self.now.update(stage=kw["stage"], note=kw.get("note"))
+            elif ev == "marker" and kw.get("scene") and kw.get("phase"):
+                scene = f"{str(kw['phase']).split('.')[0]} ({kw['scene']} of {kw.get('scenes')})"
+                if scene == self.now.get("scene"):
+                    return   # nothing is written inside a scene
+                self.now.update(scene=scene)
+            elif ev == "run_end":
+                self.now.update(scene=None, runs_done=self.now.get("runs_done", 0) + (kw["status"] == "done"))
+            else:
+                return
+            self.write()
+
+    def end(self, code: int, result: dict) -> None:
+        with self.lock:
+            if self.now is None:
+                return
+            for k in ("stage", "note", "scene"):
+                self.now.pop(k, None)
+            self.now.update(ended=datetime.now().isoformat(timespec="seconds"), exit_code=code,
+                            **{k: result[k] for k in ("status", "reason", "summary", "other_summaries", "runs_done") if k in result})
+            self.write()
+            self.now = None
+
+    def write(self) -> None:
+        try:
+            _write_json(progress_file(), analyze_m0.clean(self.now))
+        except OSError:
+            pass
+
+    def wait_for_stop(self, mine: dict) -> None:
+        while self.now is mine and not stopping():
+            if stop_file().exists():
+                STOP.set()
+            time.sleep(0.5)
+
+
+PROGRESS = Progress()
+
+
+def progress_file() -> Path:
+    return STATE / "progress.json"
+
+
+def stop_file() -> Path:
+    return STATE / "stop"
+
+
 def emit(ev: str, **kw) -> None:
-    """One JSON-lines event on stdout (only with --events)."""
+    """One JSON-lines event on stdout (only with --events); `status` gets to know it always."""
+    PROGRESS.event(ev, kw)
     if EVENTS:
         put_line({"ev": ev, "t": datetime.now().isoformat(timespec="seconds"), **kw})
 
 
 def finish(code: int, **result) -> int:
+    PROGRESS.end(code, result)
     result = {"exit_code": code, **result}
     if EVENTS:
         result = {"ev": "result", **result}
@@ -262,9 +327,9 @@ def install(runner: Path) -> list[str]:
     done = []
     if not PLUGIN_BUILD.exists():
         raise SystemExit(finish(1, status="setup_error", reason=f"plugin not built: {PLUGIN_BUILD} (cargo build --release in agent-plugin)"))
-    if not (runner / "vise_core.dll").exists():
-        raise SystemExit(finish(1, status="setup_error", reason=f"VISE is not installed in {runner}"))
-    dst = runner / "plugins" / "vibench.asi"
+    if why := builds.taken(runner):
+        raise SystemExit(finish(1, status="setup_error", reason=why))
+    dst = builds.agent_file(runner)
     dst.parent.mkdir(exist_ok=True)
     if not dst.exists() or dst.read_bytes() != PLUGIN_BUILD.read_bytes():
         shutil.copy2(PLUGIN_BUILD, dst)
@@ -277,7 +342,7 @@ def install(runner: Path) -> list[str]:
         done.append(str(sdst))
     # Fonts for the on-screen checklist, copied from this PC's own fonts (never shipped with vi-bench).
     fdir = runner / "scripts" / "vibench"
-    for name in ("segoeui.ttf", "segoeuib.ttf"):
+    for name in ("segoeui.ttf", "segoeuib.ttf") if dst.suffix == ".asi" else ():   # without VISE the panel uses Windows' own
         fsrc = next((p for p in FONT_DIRS if (p / name).exists()), None)
         fdst = fdir / name
         if fsrc and not fdst.exists():
@@ -312,7 +377,7 @@ def strip_token(text: str) -> str:
 
 
 # ---------------------------------------------------------------------------------------------
-# profiles (save data owned by the benchmark)
+# save data: every run plays on a copy of vi-bench's own
 
 def family(rec: dict) -> modules.Family | None:
     return modules.FAMILIES.get(builds.family_of_exe(Path(rec["exe"])) or "")
@@ -366,88 +431,6 @@ def game_env(env: dict, key: str, data: Path, *more: dict) -> dict:
     return with_env(out, data_env(out, key, data))
 
 
-def profile_dir(name: str) -> Path:
-    """The folder of a profile. Its name is never a path: a snapshot replaces that folder. Raises RuntimeError."""
-    if not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_ .-]{0,58}[A-Za-z0-9_-]|[A-Za-z0-9_-]", name) \
-            or re.match(r"(con|prn|aux|nul|com\d|lpt\d)\s*(\.|$)", name, re.I):   # names Windows keeps for devices
-        raise RuntimeError(f"profile name {name!r}: use up to 60 letters, digits, spaces and . _ - (a name, not a folder)")
-    root = (STATE / "profiles").resolve()
-    if (root / name).resolve() != root / name:
-        raise RuntimeError(f"profile {name} leads out of {root}: it is a link")
-    return root / name
-
-
-def copy_saves(src: Path, dst: Path) -> None:
-    """The items of a profile from the game's data folder `src` (only read) into the new folder `dst`. Raises
-    RuntimeError when they can't all be read, or change meanwhile."""
-    before = SaveGuard([src])
-    dst.mkdir(parents=True)
-    try:
-        for item in PROFILE_ITEMS:
-            s = src / item
-            if s.is_dir():
-                shutil.copytree(s, dst / item)
-            elif s.is_file():
-                shutil.copy2(s, dst / item)
-    except OSError as e:   # shutil.Error too, which lists every file
-        raise RuntimeError(f"the saves couldn't be copied, nothing was changed: {str(e)[:300]}") from e
-    if changed := before.check():
-        raise RuntimeError(f"the saves changed while they were copied ({changed}): close the game, then try again")
-    if not any(f.is_file() for f in (dst / "saves").rglob("*")):
-        raise RuntimeError(f"no saves in {src}: play the game once until it has saved")
-
-
-def take_snapshot(runner: Path | None, profile: str = "default", replace: bool = False, saves: Path | None = None) -> Path:
-    """Copies the player's save data (saves, settings.ini, storage) into a benchmark profile: from the folder `saves`
-    when given, else from where the runner's launch or this PC has it.
-    The user's own save folder is only read. The copy is made beside the profile and takes its place only when it is
-    complete, so a failure leaves the old one as it was. Raises RuntimeError with a reason. Callers hold the lock."""
-    target = profile_dir(profile)
-    if saves:   # the data folder, the game's folder in it, or its saves folder: all three are taken
-        saves = Path(saves).resolve()
-        src = next((p for p in (saves / TITLE_ID, saves, saves.parent, saves / "data" / TITLE_ID)
-                    if p.name == TITLE_ID and (p / "saves").is_dir()), None)
-        if not src:
-            raise RuntimeError(f"no saves of the game in {saves}: choose the folder that has {TITLE_ID}\\saves in it")
-    else:
-        data = builds.saves_of(runner, load_launch(runner)) if runner else None
-        if not data:
-            raise RuntimeError("no saves found on this PC: play the game once until it has saved, or say where they are (snapshot --saves DIR)")
-        src = data / TITLE_ID
-    src = src.resolve()
-    if src.is_relative_to(target) or target.is_relative_to(src):
-        raise RuntimeError(f"{src} and the profile {profile} are the same place: choose the folder the game saves in")
-    if has_profile(profile) and not replace:
-        raise RuntimeError(f"profile {profile} exists; pass --replace to take a new snapshot")
-    root = target.parent
-    new, old = root / f".new-{profile}", root / f".old-{profile}"   # no profile's name starts with a dot
-    try:
-        if old.exists() and not target.exists():
-            os.replace(old, target)   # ended between the two renames below, the last time
-        for left in (new, old):
-            if left.exists():
-                shutil.rmtree(left)
-        try:
-            copy_saves(src, new / TITLE_ID)
-            meta = {"source": str(src), "taken": datetime.now().isoformat(timespec="seconds"), "items": PROFILE_ITEMS}
-            _write_json(new / "profile.json", meta)
-            if target.exists():
-                os.replace(target, old)
-            try:
-                os.replace(new, target)
-            except OSError:
-                if old.exists():
-                    os.replace(old, target)
-                raise
-        finally:
-            shutil.rmtree(new, ignore_errors=True)
-        shutil.rmtree(old, ignore_errors=True)
-    except OSError as e:
-        raise RuntimeError(f"the snapshot failed, your saves weren't touched: {e}") from e
-    say(f"profile {profile}: copied {', '.join(i for i in PROFILE_ITEMS if (src / i).exists())} from {src}")
-    return target
-
-
 class SaveGuard:
     """Watches the user's own saves (reading only file dates and sizes) while a game runs, and ends the game when
     they change: then the build didn't use the copy, or another program wrote there."""
@@ -460,7 +443,7 @@ class SaveGuard:
     @staticmethod
     def files(folder: Path) -> dict[str, tuple[int, int]]:
         out = {}
-        for item in PROFILE_ITEMS:
+        for item in WATCHED:
             p = folder / item
             for f in [p] if p.is_file() else p.rglob("*") if p.is_dir() else []:
                 try:
@@ -502,43 +485,46 @@ class SaveGuard:
         threading.Thread(target=loop, daemon=True).start()
 
 
-def real_saves(recorded: Path | None, profile: str, runner: Path | None = None) -> list[Path]:
-    """The user's own save folders a run must never change: the recorded launch's, the profile's source, and every
-    place a runner keeps saves on this PC, the build's own folder included."""
-    source = _read_json(profile_dir(profile) / "profile.json").get("source")
-    return [*([recorded / TITLE_ID] if recorded else []), *([Path(source)] if source else []),
+def real_saves(recorded: Path | None, runner: Path | None = None) -> list[Path]:
+    """The user's own save folders a run must never change: the recorded launch's, and every place a runner keeps
+    saves on this PC, the build's own folder included."""
+    return [*([recorded / TITLE_ID] if recorded else []),
             *(p / TITLE_ID for p in launch.saves_folders(TITLE_ID, runner))]   # where a build that ignores its variable would write
 
 
-def has_profile(profile: str = "default") -> bool:
-    try:
-        d = profile_dir(profile)
-    except RuntimeError:   # its name or place can't be used: a new snapshot says why
-        return False
-    return (d / TITLE_ID / "saves").is_dir() and (d / "profile.json").is_file()   # the json is written last
+PATH_MAX = 259
 
 
-def cmd_snapshot(a) -> int:
-    try:
-        if not a.runner and not a.saves:
-            raise RuntimeError("say which build (--runner) or where the saves are (--saves)")
-        if a.runner:
-            refuse_running_games([load_launch(Path(a.runner))["exe"]])
-        return finish(0, status="ok", profile=str(take_snapshot(Path(a.runner) if a.runner else None, a.profile, a.replace, a.saves)))
-    except RuntimeError as e:
-        return finish(1, status="setup_error", reason=str(e))
+def long_paths() -> bool:
+    """Whether this Windows lets programs go over PATH_MAX. Off unless somebody turned it on."""
+    with contextlib.suppress(OSError), winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\FileSystem") as k:
+        return winreg.QueryValueEx(k, "LongPathsEnabled")[0] == 1
+    return False
 
 
-def fresh_data_dir(profile: str, run_id: str) -> Path:
-    src = profile_dir(profile)
-    if not has_profile(profile):
-        raise SystemExit(finish(1, status="setup_error", reason=f"no profile {profile}: run `bench.py snapshot` first"))
+def too_deep(run_id: str) -> str | None:
+    """Why the copy of the save wouldn't fit where vi-bench is: its own path alone is over 100 characters."""
+    inner = max((len(str(f.relative_to(SAVE))) for f in SAVE.rglob("*")), default=0)
+    over = len(str(STATE / "run-data" / run_id)) + 1 + inner - PATH_MAX
+    return None if over <= 0 or long_paths() else (f"vi-bench is in too deep a folder for its save: Windows stops at {PATH_MAX + 1} characters. "
+                                                   f"Move it to a path at least {over} characters shorter, such as C:\\vi-bench")
+
+
+def fresh_data_dir(run_id: str, settings_from: Path | None = None) -> Path:
+    """A data folder for one run, with vi-bench's save in it. `settings_from`: the user's data folder (only read) whose
+    game settings come along, never its saves."""
     dst = STATE / "run-data" / run_id
     note = dst.with_name(run_id + ".temporary")
     note.parent.mkdir(parents=True, exist_ok=True)
     note.touch()   # says that the copy may go: see clear_run_data
     try:
-        shutil.copytree(src / TITLE_ID, dst / TITLE_ID)
+        shutil.copytree(SAVE / TITLE_ID, dst / TITLE_ID)
+        for item in OWN_SETTINGS if settings_from else ():
+            s = settings_from / TITLE_ID / item
+            if s.is_dir():
+                shutil.copytree(s, dst / TITLE_ID / item)
+            elif s.is_file():
+                shutil.copy2(s, dst / TITLE_ID / item)
     except BaseException:   # a full disk: don't leave half a copy on it
         shutil.rmtree(dst, ignore_errors=True)
         raise
@@ -742,7 +728,7 @@ def start_tied(command, **how) -> tuple[subprocess.Popen, bool]:
 
 
 def watch_listener(proc: subprocess.Popen, grace: float, every_s: float = 2.0) -> threading.Thread:
-    """Closes the game when the launcher goes away or asks for a stop. Long waits print nothing, so it sends an
+    """Closes the game when the launcher goes away or somebody asks for a stop. Long waits print nothing, so it sends an
     event of its own; the run then ends the way it does when the game is closed."""
     def loop() -> None:
         while not game_over(proc):
@@ -768,7 +754,7 @@ def one_run(a, rec: dict, variant: dict, run_id: str, session: Path, label: str 
     """Launch, wait for the world, measure, close. Returns the run's status dict."""
     session.mkdir(parents=True)
     data_key, recorded = recorded_data_dir(rec)
-    data = fresh_data_dir(a.profile, run_id)
+    data = fresh_data_dir(run_id, builds.played_data(Path(rec["exe"]).parent, rec) if getattr(a, "own_settings", False) else None)
     try:
         return play(a, rec, variant, run_id, session, label, data_key, recorded, data)
     finally:
@@ -779,7 +765,7 @@ def one_run(a, rec: dict, variant: dict, run_id: str, session: Path, label: str 
 
 
 def play(a, rec: dict, variant: dict, run_id: str, session: Path, label: str, data_key: str, recorded: Path, data: Path) -> dict:
-    guard = SaveGuard(real_saves(recorded, a.profile, Path(rec["exe"]).parent))
+    guard = SaveGuard(real_saves(recorded, Path(rec["exe"]).parent))
     drop = {k.upper() for k in (*DEFAULT_UNSET, *a.unset)}
     env = {k: v for k, v in rec["env"].items() if k.upper() not in drop}
     if not getattr(a, "own_settings", False):
@@ -824,8 +810,7 @@ def play(a, rec: dict, variant: dict, run_id: str, session: Path, label: str, da
             say(f"{run_id}: the game isn't tied to vi-bench: if vi-bench is killed, close the game by hand")
         _muted[proc.pid] = audio.Mute(proc.pid, rec["exe"], getattr(a, "mute", False), STATE / "muted.json")
         guard.watch(proc, grace)
-        if EVENTS:
-            watch_listener(proc, grace)
+        watch_listener(proc, grace)
         ret = drive(a, rec, variant, run_id, session, proc, result)
     except Exception as e:  # noqa: BLE001 (the saves are checked below whatever went wrong)
         ret = {**result, "status": "error", "reason": f"{type(e).__name__}: {e}"}
@@ -841,9 +826,10 @@ def play(a, rec: dict, variant: dict, run_id: str, session: Path, label: str, da
         result["game_s"] = round(time.monotonic() - t_launch, 1)
         log.close()
         reset_token(Path(rec["exe"]).parent)
-        # the runner folder's vise.log is rewritten at every start: keep this run's copy (scene checks, errors)
+        # the runner folder's log is rewritten at every start: keep this run's copy (scene checks, errors)
         try:
-            shutil.copy2(Path(rec["exe"]).parent / "vise.log", session / "vise.log")
+            kept = builds.host_log(Path(rec["exe"]).parent)
+            shutil.copy2(kept, session / kept.name)
         except OSError:
             pass
         if guard.check():   # here, so that Ctrl+C doesn't skip it either
@@ -1042,6 +1028,7 @@ def drive(a, rec: dict, variant: dict, run_id: str, session: Path, proc: subproc
            "capture", "--out", str(session), "--start", "--set", a.set, "--pid", str(pid)]
     if getattr(a, "scenes", None):
         cmd += ["--scenes", a.scenes]
+    cmd += ["--game-frames", str(session / "frames.txt"), *(["--in-game"] if getattr(a, "in_game_frames", False) else [])]
     begin_s, limit_s = 120, 1500 if a.set == "long" else 900
     cmd += ["--begin-timeout", str(begin_s), "--timeout", str(limit_s)]
     if SHOT_EXE:
@@ -1138,6 +1125,49 @@ DRAWS_STRETCH_S = 5.0
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 
+# larp-based builds say when a frame had to wait for a shader ("waits"). Waits of 20 ms pass unseen; from this on
+# they are a stutter the build doesn't have once its shaders are there.
+WAITS_RES = list({f.log["waits"].pattern: f.log["waits"] for f in modules.FAMILIES.values() if "waits" in f.log}.values())
+WAIT_MS = 50
+
+
+def log_time(m: re.Match) -> float:
+    return datetime.fromisoformat(m["time"][:26]).replace(tzinfo=timezone.utc).timestamp()
+
+
+def shader_waits(run_dir: Path) -> dict[str, dict]:
+    """How often the frames of each phase stood still for a shader, from the build's own log: {phase: {count, longest_ms}}."""
+    try:
+        meta = json.loads((run_dir / "meta.json").read_text(encoding="utf-8"))
+        text = ANSI.sub("", (run_dir.parent / "game.log").read_text(encoding="utf-8", errors="replace"))
+        start, q0, freq = datetime.fromisoformat(meta["started_utc"]).timestamp(), meta["qpc_at_start"], meta["qpc_freq"]
+        phases = [(n, start + (t0 - q0) / freq, start + (t1 - q0) / freq) for n, t0, t1 in analyze_m0.load_phases(run_dir)]
+    except (OSError, ValueError, KeyError):
+        return {}
+    out: dict[str, dict] = {}
+    for line in text.splitlines():
+        m = next((m for rx in WAITS_RES if (m := rx.match(line))), None)
+        if not m or (ms := int(m["ms"])) < WAIT_MS:
+            continue
+        t = log_time(m)   # written when the wait is over
+        for name in (n for n, a, b in phases if a <= t <= b):
+            w = out.setdefault(analyze_m0.kind_of(name), {"count": 0, "longest_ms": 0})
+            w["count"], w["longest_ms"] = w["count"] + 1, max(w["longest_ms"], ms)
+    return out
+
+
+def waits_text(runs: list[dict]) -> str | None:
+    """The runs' waits for shaders in words, None without any."""
+    hit = [(ph.split(".", 1)[0], w) for r in runs for ph, w in (r.get("shader_waits") or {}).items()
+           if not is_invalid(ph, r.get("invalid_scenes") or [])]
+    if not hit:
+        return None
+    n = sum(w["count"] for _, w in hit)
+    where = ", ".join(sorted({SCENE_WORDS.get(s, s) for s, _ in hit}))
+    return (f"frames waited for shaders {n} time{'s' if n > 1 else ''} while measuring, up to {max(w['longest_ms'] for _, w in hit)} ms ({where}): "
+            "run it again, the 1% low and the stutters should get better")
+
+
 def runner_draws(log: Path) -> list[tuple[float, float]]:
     """(UTC epoch seconds, draws per frame) from the runner's periodic frame-rate line."""
     out = []
@@ -1148,8 +1178,7 @@ def runner_draws(log: Path) -> list[tuple[float, float]]:
             line = ANSI.sub("", line)
             m = next((m for rx in DRAWS_RES if (m := rx.match(line))), None)
             if m:
-                t = datetime.fromisoformat(m["time"][:26]).replace(tzinfo=timezone.utc).timestamp()
-                out.append((t, float(m["draws"])))
+                out.append((log_time(m), float(m["draws"])))
     return out
 
 
@@ -1203,6 +1232,49 @@ def standstills(means: dict[str, dict[str, float]]) -> dict | None:
 def standstill_text(still: dict) -> str:
     return (f"the game stood still {still['count']} times (up to {still['longest_ms'] / 1000:.1f} s), most likely to compile "
             "shaders: run it again, and don't use these numbers")
+
+
+# A frame cap holds frames at one length while the GPU has time to spare. Without a cap frames are only that even when
+# the GPU is what they wait for: of 1296 phases of real, uncapped runs none is over both limits.
+CAP_EVEN, CAP_GPU = 0.7, 0.9
+
+
+def frame_cap(ft: list[float], gpu: list[float]) -> float | None:
+    """The fps a phase was held at, if it looks capped. None as well when the card's GPU time isn't known."""
+    if len(ft) < 100 or len(gpu) < len(ft) // 2:
+        return None
+    med = st.median(ft)
+    even = sum(abs(x - med) <= 0.03 * med for x in ft) / len(ft)
+    return round(1000 / med, 1) if even >= CAP_EVEN and st.fmean(gpu) <= CAP_GPU * st.fmean(ft) else None
+
+
+def capped_scenes(run_dir: Path, trim: float) -> dict[str, float]:
+    """The phases of a run that look held by a frame cap, with the fps they were held at."""
+    try:
+        frames, _ = analyze_m0.load_frames(run_dir)
+        tr = int(trim * json.loads((run_dir / "meta.json").read_text(encoding="utf-8"))["qpc_freq"])
+        phases = analyze_m0.load_phases(run_dir)
+    except (OSError, ValueError, KeyError, SystemExit):
+        return {}
+    out = {}
+    for name, t0, t1 in phases:
+        sel = [f for f in frames if t0 + tr <= f[0] <= t1 - tr]
+        if cap := frame_cap([f[1] for f in sel], [f[2] for f in sel if f[2] is not None]):
+            out[analyze_m0.kind_of(name)] = cap
+    return out
+
+
+def cap_text(runs: list[dict]) -> str | None:
+    """The runs' capped phases in words, None without any."""
+    caps = {}
+    for r in runs:
+        for ph, fps in (r.get("capped") or {}).items():
+            if not is_invalid(ph, r.get("invalid_scenes") or []):
+                caps[ph.split(".", 1)[0]] = fps
+    if not caps:
+        return None
+    where = ", ".join(f"{SCENE_WORDS.get(s, s)} at {fps:.0f} fps" for s, fps in sorted(caps.items()))
+    return f"a frame cap or VSync seems to hold the fps ({where}): the GPU had time to spare, so the build may be faster than this"
 
 
 def clock_gap(states: list[dict]) -> float:
@@ -1265,7 +1337,7 @@ def cmd_stutters(a) -> int:
     out = find_session(Path(a.out), a.session)
     p = out / "summary.json"
     try:
-        sm = normalize(json.loads(p.read_text(encoding="utf-8")))
+        sm = normalize(read_result(p))
     except (OSError, json.JSONDecodeError) as e:
         return finish(1, status="setup_error", reason=f"{a.session}: {e}")
     if not any("stutters" in ph for ph in sm.get("phases", [])) and add_stutters(sm, out, a.trim):
@@ -1492,7 +1564,7 @@ def refuse_running_games(exes: list[str]) -> None:
                 if d not in looked:
                     rec = None
                     with contextlib.suppress(OSError, ValueError, KeyError):   # a broken record: that build's own check says so
-                        rec = builds.load_launch(d) if (d / "plugins" / "vibench.asi").is_file() else None
+                        rec = builds.load_launch(d) if builds.has_agent(d) else None
                     looked[d] = {n.lower() for n in game_exes(Path(rec["exe"]))} if rec else set()
                 if name.lower() in looked[d]:
                     open_.add(name)
@@ -1504,7 +1576,7 @@ def refuse_running_games(exes: list[str]) -> None:
 # Scene checks (vibench_m0.luau) without which a scene didn't measure what its name says: the first kind spoils the
 # whole scene, the second only its empty phases. The others (.player, .load_scene...) are information.
 SCENE_CHECKS = {"teleport", "clock", "weather", "rain", "camera", "route", "drive", "drive_task", "moving",
-                "speed", "idle_cam"}
+                "speed", "idle_cam", "sea", "stage", "action"}
 EMPTY_CHECKS = {"spawn_block", "clear_area", "time_scale"}
 
 
@@ -1578,6 +1650,58 @@ def other_gpu(run_dir: Path) -> list[dict]:
     except (OSError, KeyError, TypeError, ValueError):
         pass
     return busy_programs(list(samples.values()))
+
+
+# Windows' own work for the game (its graphics driver and sound among it) and vi-bench's window
+CPU_IGNORED = {"system", "registry", "memory compression", "secure system", "csrss.exe", "dwm.exe", "audiodg.exe", "vi-bench.exe"}
+OTHER_CPU_CORES = 0.5   # of one program on average: less isn't worth a line
+
+
+def busy_on_cpu(samples: list[dict[str, float]]) -> list[dict]:
+    """The programs over the limit in the mean of the samples, the busiest first: {process, cores}."""
+    total = Counter()
+    for s in samples:
+        total.update({p: c / len(samples) for p, c in s.items() if p.lower() not in CPU_IGNORED})
+    return [{"process": p, "cores": round(c, 1)} for p, c in total.most_common() if c >= OTHER_CPU_CORES]
+
+
+def cpu_text(b: dict) -> str:
+    return f"{b['process']} ({b['cores']:.1f} {'core' if b['cores'] == 1 else 'cores'})"
+
+
+def cpu_texts(results: list[dict]) -> list[str]:
+    """Every program that kept the CPU busy in any of the runs, with its busiest run."""
+    worst: dict[str, dict] = {}
+    for b in (b for r in results for b in r.get("other_cpu") or []):
+        if b["process"] not in worst or b["cores"] > worst[b["process"]]["cores"]:
+            worst[b["process"]] = b
+    return [cpu_text(b) for b in worst.values()]
+
+
+def other_cpu(run_dir: Path) -> list[dict]:
+    """The other programs that kept the CPU busy while scenes were measured."""
+    samples: dict[int, dict[str, float]] = {}
+    try:
+        wins = [(t0, t1) for _, t0, t1 in analyze_m0.load_phases(run_dir)]
+        with (run_dir / "cpu_others.csv").open(encoding="utf-8", newline="") as f:
+            for row in csv.DictReader(f):
+                if any(t0 <= int(row["qpc"]) <= t1 for t0, t1 in wins):
+                    s = samples.setdefault(int(row["qpc"]), {})
+                    if row["process"]:
+                        s[row["process"]] = float(row["cores"])
+    except (OSError, KeyError, TypeError, ValueError):
+        pass
+    return busy_on_cpu(list(samples.values()))
+
+
+def input_scenes(run_dir: Path) -> list[str]:
+    """The phases during which somebody used the keyboard or mouse; none in results from before this was recorded."""
+    try:
+        with (run_dir / "cpu.csv").open(encoding="utf-8", newline="") as f:
+            used = [int(r["qpc"]) for r in csv.DictReader(f) if r.get("input") == "1"]
+        return sorted({analyze_m0.kind_of(n) for n, t0, t1 in analyze_m0.load_phases(run_dir) if any(t0 <= t <= t1 for t in used)})
+    except (OSError, KeyError, TypeError, ValueError):
+        return []
 
 
 HOT_PCT = 10   # of a scene's samples with the GPU held back by its temperature, before it is worth a line
@@ -1655,8 +1779,8 @@ def scene_drift(run_dir: Path, trim: float) -> dict[str, float]:
         return {}
     out = {}
     for name, t0, t1 in phases:
-        if name.endswith((".drive", ".walk")):
-            continue   # the view changes
+        if name.endswith((".drive", ".walk", ".action")):
+            continue   # the view changes, or what happens in it
         t0, t1 = t0 + trim * freq, t1 - trim * freq
         third = (t1 - t0) / 3
         first, last = ([g for t, _, g, _ in frames if a <= t <= b and g] for a, b in ((t0, t0 + third), (t1 - third, t1)))
@@ -1697,7 +1821,7 @@ def generated_frames(run_dir: Path) -> str | None:
     try:
         wins = analyze_m0.load_phases(run_dir)
         types: dict[str, int] = {}
-        with (run_dir / "presentmon.csv").open(newline="", encoding="utf-8-sig", errors="replace") as f:
+        with analyze_m0.recording(run_dir).open(newline="", encoding="utf-8-sig", errors="replace") as f:
             for row in csv.DictReader(f):
                 t = (row.get("FrameType") or "").strip()
                 types[t] = types.get(t, 0) + 1
@@ -1721,21 +1845,28 @@ def generated_frames(run_dir: Path) -> str | None:
 
 def warn_gpu_now(seconds: int = 3) -> None:
     """Before the first run: says which programs to close."""
-    load, samples = procmem.GpuLoad(), []
+    load, samples, cpu, cores = procmem.GpuLoad(), [], procmem.CpuLoad(), []
     for _ in range(seconds):
         time.sleep(1)
         samples.append(load.sample() or {})
+        cores.append(cpu.sample([os.getpid()]))
     load.close()
     busy = [gpu_text(b) for b in busy_programs(samples)]
     if busy:
         say(f"other programs are using the GPU, close them for a result that counts: {', '.join(busy)}")
         emit("gpu_busy", programs=busy)
+    if busy := [cpu_text(b) for b in busy_on_cpu(cores)]:
+        say(f"other programs keep the CPU busy, close them for a result that counts: {', '.join(busy)}")
+        emit("cpu_busy", programs=busy)
 
 
 def scenes_version() -> int:
     """Raised in the scene script when a scene changes so that its numbers no longer compare with older ones."""
     m = re.search(r"^local SCENES_VERSION = (\d+)", SCRIPT_SRC.read_text(encoding="utf-8"), re.M)
     return int(m.group(1)) if m else 1
+
+
+NO_RIGHT = "Windows doesn't let this account record frame times with PresentMon"
 
 
 def capture_problem(presentmon: str | Path) -> str | None:
@@ -1755,10 +1886,7 @@ def capture_problem(presentmon: str | Path) -> str | None:
         return None
     text = r.stdout.replace(b"\0", b"").decode("utf-8", "replace")   # some of its output is UTF-16
     if "access denied" in text.lower():
-        who = "\\".join(x for x in (os.environ.get("USERDOMAIN"), os.environ.get("USERNAME")) if x)
-        return ("Windows doesn't let this account record frame times. Allow it once: open PowerShell as administrator, run "
-                f"Add-LocalGroupMember -SID S-1-5-32-559 -Member '{who}' and then sign out of Windows and in again. "
-                "(It adds the account to the group \"Performance Log Users\".)")
+        return NO_RIGHT
     errors = [x.strip() for x in text.splitlines() if x.strip().lower().startswith("error")]
     return f"PresentMon can't record (exit code {r.returncode}): {errors[0] if errors else text.strip()[-300:]}"
 
@@ -1785,22 +1913,41 @@ def game_exes(exe: Path) -> list[str]:
     return list(dict.fromkeys([exe.name, *inner]))
 
 
-def equal_shader_memory(variants: list[dict], recs: dict, keep: bool = False) -> None:
+def account_to_add() -> str | None:
+    """The account to put into the group that may record. None when it is in it already, signed in again or not, or
+    when the user said no before."""
+    try:
+        who = admin.account()
+        return None if (STATE / "recording-declined").exists() or admin.is_member(who) else who
+    except OSError as e:
+        say(f"whether this account may record frame times isn't known: {e.strerror or e}")
+        return None
+
+
+def ask_for_rights(variants: list[dict], recs: dict, keep: bool = False, who: str | None = None) -> None:
     """Every build runs with the same shader memory on an NVIDIA card (nvheap.py). Where it isn't, Windows asks the
-    user once for all of them. Declined, the run goes on, and its results say what it had."""
+    user once for all of them, and in the same prompt for the account `who` that should be able to record frame times
+    (admin.py). Declined, the run goes on, and its results say what it had."""
     names = {r: game_exes(Path(rec["exe"])) for r, rec in recs.items()}
-    now = nvheap.read(every := sorted({n for ns in names.values() for n in ns}))
-    if now is None:   # no NVIDIA card
-        return
-    other = [n for n in every if now[n] != nvheap.WANTED_MIB]
-    if other and not keep:
-        note = f"Windows asks for administrator rights, to give {', '.join(other)} {nvheap.WANTED_MIB // 1024} GB of shader memory in the NVIDIA driver"
+    now = nvheap.read(every := sorted({n for ns in names.values() for n in ns}))   # None: no NVIDIA card
+    other = [n for n in every if now[n] != nvheap.WANTED_MIB] if now else []
+    if (other or who) and not keep:
+        why = [*([f"to give {', '.join(other)} {nvheap.WANTED_MIB // 1024} GB of shader memory in the NVIDIA driver"] if other else []),
+               *(["to let this account record frame times (it joins the group Performance Log Users)"] if who else [])]
+        note = f"Windows asks for administrator rights, {' and '.join(why)}"
         say(note)
         emit("stage", stage="starting", note=note)
-        why = nvheap.ask_and_change(other, nvheap.WANTED_MIB)
-        now = nvheap.read(every) or now
-        if any(now[n] != nvheap.WANTED_MIB for n in other):
-            say(f"the shader memory stays as it is: {why or 'the driver kept its own value'}. With too little of it a build can lose the graphics card (0x887A0005)")
+        failed = admin.ask(other, nvheap.WANTED_MIB, who)
+        if other:
+            now = nvheap.read(every) or now
+            if any(now[n] != nvheap.WANTED_MIB for n in other):
+                say(f"the shader memory stays as it is: {failed['shader_memory'] or 'the driver kept its own value'}. With too little of it a build can lose the graphics card (0x887A0005)")
+        if who and failed["recording"]:
+            say(f"this account still can't record with PresentMon: {failed['recording']}. vi-bench won't ask for it again")
+            with contextlib.suppress(OSError):
+                (STATE / "recording-declined").touch()
+    if now is None:
+        return
     for v in variants:
         v["shader_memory_mib"] = min(now[n] for n in names[v["runner"]])
 
@@ -1813,10 +1960,12 @@ def run_variants(a, variants: list[dict], kind: str) -> tuple[Path, dict, list, 
     refuse_running_games([r["exe"] for r in recs.values()])
     for r in recs.values():   # before anything is installed or started: one build's fault must not end a running session
         recorded_data_dir(r)
-    if not has_profile(a.profile):
-        raise bad_setup(f"no profile {a.profile}: run `bench.py snapshot` first")
-    if why := capture_problem(a.presentmon):
-        raise SystemExit(finish(1, status="setup_error", reason=why))
+    if why := too_deep(f"{datetime.now():%Y%m%d-%H%M%S}-r01-{max((v['name'] for v in variants), key=len)}-a1"):
+        raise bad_setup(why)
+    blocked = capture_problem(a.presentmon)
+    if blocked and not Path(a.presentmon).is_file():
+        raise bad_setup(blocked)
+    a.in_game_frames = bool(blocked)
     for v in variants:
         r = v["runner"]
         if r not in infos:
@@ -1833,17 +1982,24 @@ def run_variants(a, variants: list[dict], kind: str) -> tuple[Path, dict, list, 
         # own settings only an RT that was asked for is set; v["rt"] is what the run really asks of the build.
         rt = getattr(a, "rt", None) or (None if not lab["applied"] else "on")
         v["lab_env"], v["lab_missing"] = lab_env(fam, lab["upscaler"], rt) if fam and lab["applied"] else ({}, [])
+        v["picture_env"] = picture_env(fam, lab["upscaler"]) if fam and lab["applied"] else {}
         v["rt_env"], no_rt = fam.env_for({"rt": rt}) if fam and rt else ({}, [])
         if no_rt and rt == "off":   # said before anything runs: the results would claim what the build never did
             raise bad_setup(f"{Path(v['runner'])}: this build has no switch that turns ray tracing off, so it can't be measured with --rt off")
+        vise = builds.vise_state(Path(v["runner"])).get("version") or ""
+        if a.set == "synthetic" and vise.startswith("0."):
+            raise bad_setup(f"{Path(v['runner'])}: its VISE {vise} can't build the synthetic scenes. Update it to {builds.VISE_VERSION}, or take it out: vi-bench works without it")
         v["no_dlss"] = lab["applied"] and lab["upscaler"] == "dlss" and not builds.has_dlss(Path(v["runner"]))
         if v["no_dlss"]:
             say(f"{v['name']}: {builds.NO_DLSS}")
         v["timeouts"] = (infos[v["runner"]].get("module") or {}).get("timeouts") or {}
         v["own_env"] = dict(v["env"])
-        v["env"] = with_env(v["lab_env"], v["rt_env"], v["env"])
+        v["env"] = with_env(v["picture_env"], v["lab_env"], v["rt_env"], v["env"])
         v["rt"] = fam.rt_asked(with_env({} if lab["applied"] else recs[v["runner"]]["env"], v["env"])) if fam else None
-    equal_shader_memory(variants, recs, getattr(a, "keep_shader_memory", False))
+    ask_for_rights(variants, recs, getattr(a, "keep_shader_memory", False), account_to_add() if blocked == NO_RIGHT else None)
+    if blocked:
+        say(f"{blocked}. The frame times come from inside the game instead, without GPU times" +
+            (". If the account was allowed to, that counts after you sign out of Windows and in again" if blocked == NO_RIGHT else ""))
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     # results\<build folder>\<session>: one per build, so a comparison never mixes two builds' files
     outs, parts = {}, {}   # variant -> folder, folder -> variants
@@ -1947,6 +2103,14 @@ def run_variants(a, variants: list[dict], kind: str) -> tuple[Path, dict, list, 
                 r["drift_pct"] = scene_drift(rd, a.trim) if means else {}
                 if moved := [f"{k} {x:+.0f} %" for k, x in r["drift_pct"].items() if abs(x) >= DRIFT_PCT]:
                     say(f"{run_id}: the GPU's load changed while measuring: {', '.join(moved)}")
+                if capped := capped_scenes(rd, a.trim) if means else {}:
+                    r["capped"] = capped
+                    say(f"{run_id}: {cap_text([r]) or 'a scene that is left out looks capped'}")
+                if waits := shader_waits(rd) if means else {}:
+                    r["shader_waits"] = waits
+                    say(f"{run_id}: {waits_text([r]) or 'a scene that is left out waited for shaders'}")
+                if r["capture"].get("frames_from") == "game":
+                    say(f"{run_id}: frame times from inside the game: no GPU times, and no frame-time log for PortWatch")
                 if lost := r["capture"].get("lost_events"):
                     say(f"{run_id}: Windows dropped {lost} of PresentMon's events: frames may be missing from this run")
                 skipped = [c.rsplit(".", 1)[0] for c in (r["capture"].get("failed_checks") or []) if c.endswith(".spot")]
@@ -1964,6 +2128,12 @@ def run_variants(a, variants: list[dict], kind: str) -> tuple[Path, dict, list, 
                 if busy:
                     r["other_gpu"] = busy
                     say(f"{run_id}: other programs used the GPU while measuring: {', '.join(map(gpu_text, busy))}")
+                if loud := other_cpu(rd) if means else []:
+                    r["other_cpu"] = loud
+                    say(f"{run_id}: other programs kept the CPU busy while measuring: {', '.join(map(cpu_text, loud))}")
+                if touched := input_scenes(rd) if means else []:
+                    r["input_scenes"] = touched
+                    say(f"{run_id}: the keyboard or mouse was used while measuring: {', '.join(touched)}")
                 unsteady = sorted({c.split(".", 1)[0] for c in failed if c.endswith(".steady")} - {"start"})
                 if unsteady:
                     r["unsteady_scenes"] = unsteady
@@ -1974,7 +2144,7 @@ def run_variants(a, variants: list[dict], kind: str) -> tuple[Path, dict, list, 
                     r["status"], r["reason"] = "no_frame_data", "no phase had enough frames"
                 say(f"{run_id}: {r['status']} {r.get('reason') or ''}")
                 try:   # as the report card works it out: all frames together
-                    fps = report_values(rd, a.trim, lambda ph: real_gameplay(ph) and not is_invalid(ph, bad))["fps_avg"]
+                    fps = report_values(rd, a.trim, lambda ph: (real_gameplay(ph) or a.set == "synthetic") and not is_invalid(ph, bad))["fps_avg"]
                 except (OSError, ValueError, KeyError, SystemExit):
                     fps = None
                 emit("run_end", run_id=run_id, i=i, n=len(order), variant=v["name"], status=r["status"],
@@ -1995,7 +2165,7 @@ def run_variants(a, variants: list[dict], kind: str) -> tuple[Path, dict, list, 
         say("no run produced frame data: see each run's run.json, capture.err and game.log")
     keep = ok > 0 or not stopping()   # stopped before anything was measured: no result to list
     reports = []
-    for v in variants if keep else []:
+    for v in variants if keep and a.set in CARD_SETS else []:
         d = outs[v["name"]]
         if not any(r["variant"] in parts[d] for r in results):
             continue   # ended before this build's turn
@@ -2032,10 +2202,16 @@ def cmd_run(a, variants: list[dict] | None = None, kind: str = "benchmark") -> i
     if lock is None:
         return locked()
     try:
+        PROGRESS.begin()
         clear_run_data()
         out, summary, results, per_variant = run_variants(a, variants, kind)
+        return run_result(a, variants, out, summary, results)
     finally:
+        PROGRESS.end(5, {"status": "crashed", "reason": "vi-bench ended with an error or Ctrl+C"})   # if it hasn't ended by itself
         release_lock(lock)
+
+
+def run_result(a, variants: list[dict], out: Path, summary: dict, results: list[dict]) -> int:
     print_table(summary)
     ok, planned = summary["runs_done"], summary["runs_planned"]
     code = 0 if ok == planned else (4 if ok == 0 else 3)
@@ -2052,7 +2228,8 @@ def cmd_run(a, variants: list[dict] | None = None, kind: str = "benchmark") -> i
 # ---------------------------------------------------------------------------------------------
 # PortWatch Lab report
 
-SET_CHOICES = ("quick", "medium", "long", "short", "report")
+CARD_SETS = ("quick", "medium", "long", "short", "report")   # the sets a PortWatch report can be made from
+SET_CHOICES = (*CARD_SETS, "synthetic")
 
 
 def gpu_names() -> list[str]:
@@ -2131,8 +2308,6 @@ def frame_log(out: Path, done: list[dict], variant: str, first: bool, trim: floa
     runs = []
     for r in done:
         d = Path(r["capture"]["run_dir"])
-        if not d.is_dir():   # the results folder was moved
-            d = out / d.parent.name / d.name
         runs.append((d, r.get("invalid_scenes") or []))
     try:
         return write_frame_log(runs, trim, out / f"portwatch-log-{out.parent.name}{'' if first else '-' + variant}-{out.name}.csv")
@@ -2144,12 +2319,12 @@ def cmd_framelog(a) -> int:
     """The frame-time log for a result from before vi-bench wrote one: next to its report card, and named in it."""
     out = find_session(Path(a.out), a.session)
     try:
-        sm = normalize(json.loads((out / "summary.json").read_text(encoding="utf-8")))
+        sm = normalize(read_result(out / "summary.json"))
     except (OSError, json.JSONDecodeError) as e:
         return finish(1, status="setup_error", reason=f"{a.session}: {e}")
     logs = []
     for p in sorted(out.glob("report*.json")):
-        card = json.loads(p.read_text(encoding="utf-8"))
+        card = read_result(p)
         if not card.get("ok", True):
             continue
         first = p.name == "report.json"
@@ -2224,6 +2399,10 @@ def settings_problems(fam: modules.Family | None, variant: dict, log: Path) -> l
     text = ANSI.sub("", log.read_text(encoding="utf-8", errors="replace"))
     asked, out = variant.get("env") or {}, none
     if "refused" in fam.log:
+        extra = {k for k in variant.get("picture_env") or {} if k not in (variant.get("own_env") or {})}   # nothing PortWatch asks for
+        if no := sorted({f"{m['var']}={m['value']}" for m in fam.log["refused"].finditer(text) if m["var"] in extra}):
+            say(f"the build doesn't take {', '.join(no)}: its picture may differ from the other builds'")
+        asked = {k: x for k, x in asked.items() if k not in extra}
         out += sorted({f"the build refused {m['var']}={m['value']}" for m in fam.log["refused"].finditer(text) if m["var"] in asked})
     if "render" in fam.log and variant.get("lab_env"):
         sizes = sorted({(m["render"], m["output"]) for m in fam.log["render"].finditer(text)})
@@ -2242,7 +2421,20 @@ def lab_env(fam: modules.Family, upscaler: str, rt: str) -> tuple[dict, list[str
                         "overlay": "on", "frame_rate": "max", "upscaler": upscaler, "rt": rt})
 
 
-SET_TEXT = {"quick": "quick check", "medium": "medium run", "long": "benchmark",
+# What NVIDIA recommends for the one mode vi-bench uses, Quality, on every RTX generation: its "Recommended" is K for DLAA,
+# Quality and Balanced, M for Performance and L for Ultra Performance, and RTX 20 and 30 are better off with K in all
+# of them (M and L need FP8, which those cards don't have). Another mode or a newer DLSS may need another one.
+DLSS_PRESET = "K"
+
+
+def picture_env(fam: modules.Family, upscaler: str) -> dict:
+    """The same picture and DLSS model for every build, or two PCs with the same build and card differ: left to the
+    build, one street took 30.4 ms of GPU time instead of 25.7 (2027-01-02). No sharpening, Reflex, depth of field,
+    vignette or dark edges, and DLSS preset K. PortWatch doesn't ask for it, so what a build lacks is no fault."""
+    return fam.env_for({"picture": "plain", **({"dlss_model": DLSS_PRESET} if upscaler == "dlss" else {})})[0]
+
+
+SET_TEXT = {"quick": "quick check", "medium": "medium run", "long": "benchmark", "synthetic": "synthetic run",
             "short": "medium run", "report": "quick check"}
 
 
@@ -2293,13 +2485,14 @@ def make_report(out: Path, v: dict, info: dict, results: list, means: list, a, l
         return max(xs) if xs else None
 
     scenes = sorted({sc for x in vals for sc in x["scenes"]})
+    recorder = "counted inside the game" if any(r["capture"].get("frames_from") == "game" for r in done) else "PresentMon"
     m = {"fps_avg": avg("fps_avg"), "fps_low1": avg("fps_low1"), "fps_high1": avg("fps_high1"),
          "gpu_ms": round(st.fmean(x["gpu_ms"] for x in vals), 2), "frames": sum(x["frames"] for x in vals),
          "seconds": round(sum(x["seconds"] for x in vals), 1), "ram_gb": peak("ram_gb"), "vram_gb": peak("vram_gb"),
          "runs": len(vals), "scenes": scenes}
-    # the file is named after its scene: never one that a failed check left out
+    # the file is named after its scene: never one that a failed check left out, or a synthetic one
     pic = next((x for r in done for x in r["capture"].get("shots", [])
-                if x.get("ok") and Path(x["path"]).stem not in (r.get("invalid_scenes") or [])), {})
+                if x.get("ok") and not Path(x["path"]).stem.startswith("synthetic_") and Path(x["path"]).stem not in (r.get("invalid_scenes") or [])), {})
     shot = Path(pic["path"]) if pic else None
     labinfo = info.get("lab") or {}
     pack_shot = None
@@ -2327,7 +2520,7 @@ def make_report(out: Path, v: dict, info: dict, results: list, means: list, a, l
                                 f"RAM up to {m['ram_gb']} GB" if m["ram_gb"] else "") if t)
     note = (f"vi-bench {SET_TEXT.get(a.set, a.set)}, real gameplay only ({', '.join(names)}: full crowds and traffic, "
             f"no empty or slow-motion scenes){runs_text}: average {m['fps_avg']} fps, 1% low {m['fps_low1']} fps, "
-            f"high {m['fps_high1']} fps ({m['frames']} frames, PresentMon). {mem + '. ' if mem else ''}"
+            f"high {m['fps_high1']} fps ({m['frames']} frames, {recorder}). {mem + '. ' if mem else ''}"
             + (f"4K output from 1440p ({upscaler_text}), RT {rt or 'unknown'}, no frame generation, SDR." if lab["applied"] else
                f"Played at the build's own settings, RT {rt or 'as the build sets it'}."))
     if at_cap:
@@ -2359,11 +2552,12 @@ def make_report(out: Path, v: dict, info: dict, results: list, means: list, a, l
                                         "fine to compare, but don't send it to PortWatch."])
                     + [f"Check the settings: {p}." for p in refused]
                     + ([f"vi-bench can't set this build's {', '.join(missing).replace('_', ' ')}."] if missing else [])
-                    + ([f"Average fps is at the runner's {cap} fps cap."] if at_cap else [])
+                    + ([f"Average fps is at the runner's {cap} fps cap."] if at_cap else [f"{t[0].upper()}{t[1:]}."] if (t := cap_text(done)) else [])
                     + ([] if pack_shot else ["There is no usable screenshot (none was taken, see capture.err, or a check of its scene failed), and PortWatch needs one."])
                     + ([f"The screenshot is {size[0]}x{size[1]}, PortWatch needs 3840x2160."] if pack_shot and not shot_ok else [])
                     + ([f"Left out, a check failed: {', '.join(left_out)}."] if left_out else [])
                     + ([f"Other programs used the GPU while measuring, so the fps may be too low: {', '.join(gpu_texts(done))}."] if gpu_texts(done) else [])
+                    + ([f"Other programs kept the CPU busy while measuring, which can lower the 1 % low and cause stutters: {', '.join(t)}."] if (t := cpu_texts(done)) else [])
                     + ([f"Frame times weren't steady when measuring began: {', '.join(unsteady)}."] if unsteady else [])
                     + ([] if labinfo.get("id") else ["This build isn't matched to a PortWatch Lab build: pick it in the form."]),
     }
@@ -2377,7 +2571,43 @@ def make_report(out: Path, v: dict, info: dict, results: list, means: list, a, l
 SCENE_WORDS = {"highway_interchange": "highway interchange", "street_crowd": "busy street",
                "street_night_storm": "street at night in a storm", "city_drive": "city drive", "city_walk": "walk through the city", "fast_drive": "fast drive",
                "water": "on the water", "indoor_day": "indoor day",
-               "indoor_night": "indoor night"}
+               "indoor_night": "indoor night", "synthetic_action": "synthetic action",
+               "synthetic_drive": "synthetic drive", "synthetic_crowd": "synthetic crowd", "synthetic_lights": "synthetic lights"}
+
+
+def running() -> dict | None:
+    """The progress of the benchmark that is running now. The process's age tells it from a stranger that got its id;
+    an ended process still has one while the program that started it holds on to it, so the list is asked too."""
+    now = _read_json(progress_file())
+    if not now or "ended" in now or not now.get("born"):
+        return None
+    pid = now["pid"]
+    return now if pid in procmem.process_names() and procmem.born(pid) == now["born"] else None
+
+
+def cmd_status(a) -> int:
+    """What the benchmark that runs now is doing, else how the last one ended."""
+    if now := running():
+        return finish(0, **{**now, "status": "stopping" if stop_file().exists() else "running"})
+    last = _read_json(progress_file())
+    if not last:
+        return finish(0, status="idle", reason="no benchmark has run yet")
+    if "ended" not in last:
+        last |= {"status": "killed", "reason": "vi-bench was ended before the benchmark was; runs finished until then are in its results"}
+    last["run_exit_code"] = last.pop("exit_code", None)
+    return finish(0, **last)
+
+
+def cmd_stop(a) -> int:
+    """Asks the running benchmark to close the game and keep the finished runs."""
+    now = running()
+    if not now:
+        return finish(1, status="idle", reason="no benchmark is running")
+    try:
+        stop_file().touch()
+    except OSError as e:
+        return finish(1, status="failed", reason=f"the benchmark couldn't be asked to stop: {e}")
+    return finish(0, status="stopping", pid=now["pid"], session=now.get("session"))
 
 
 def cmd_report(a) -> int:
@@ -2414,6 +2644,24 @@ def cmd_prepare(a) -> int:
     return finish(0, status="ok", **r)
 
 
+def cmd_unprepare(a) -> int:
+    folder = Path(a.folder).resolve()
+    if not folder.is_dir():
+        return finish(1, status="setup_error", reason=f"{folder} does not exist")
+    try:
+        rec = builds.load_launch(folder)
+    except (OSError, ValueError, KeyError):   # a broken record goes too
+        rec = None
+    exe = Path(rec["exe"]) if rec else builds.runner_exe(folder)
+    refuse_running_games([str(exe)] if exe else [])
+    try:
+        r = builds.unprepare(folder)
+    except OSError as e:
+        return finish(1, status="setup_error", reason=f"not everything could be removed: {e}. Close programs that use the folder and try again")
+    say(f"{folder}: {len(r['removed'])} item(s) removed")
+    return finish(0, status="ok", **r)
+
+
 def cmd_modules(a) -> int:
     """The build modules; --check validates them; --folder shows what a run of that build would set. The game
     isn't started."""
@@ -2431,7 +2679,7 @@ def cmd_modules(a) -> int:
         fam = fam.for_build(info.get("module"))
         wanted, missing = lab_env(fam, upscaler_for(gpu_names()), a.rt or "on")
         out = {"family": fam.id, "title": fam.title, "exe": info["exe"], "build": info.get("module"), "launch": info["launch"],
-               "data_folder_variable": fam.data_dir_env, "sets": wanted, "cannot_set": missing,
+               "data_folder_variable": fam.data_dir_env, "sets": wanted, "cannot_set": missing, "sets_for_the_same_picture": picture_env(fam, upscaler_for(gpu_names())),
                "not_read_by_this_exe": [k for k in wanted if not builds._reads(Path(info["exe"]), k.encode("ascii"))]}
         if rec:
             drop = {k.upper() for k in DEFAULT_UNSET}
@@ -2448,6 +2696,23 @@ def cmd_scan(a) -> int:
     if not a.folder:
         return finish(1, status="setup_error", reason="give --folder or --launchers")
     return finish(0, status="ok", folders=builds.scan(a.folder))
+
+
+def read_result(p: Path) -> dict:
+    """A summary or report card. Both name their files with full paths: in a results folder that was moved since, those
+    lead to where it is now."""
+    here = str(p.parent)
+
+    def moved(x):
+        if isinstance(x, dict):
+            return {k: moved(v) for k, v in x.items()}
+        if isinstance(x, list):
+            return [moved(v) for v in x]
+        return here + x[len(old):] if isinstance(x, str) and x.startswith(old) and x[len(old):][:1] in ("", "\\") else x
+
+    d = json.loads(p.read_text(encoding="utf-8"))
+    old = d.get("session")
+    return moved(d) if old and old != here else d
 
 
 def normalize(sm: dict) -> dict:
@@ -2537,7 +2802,7 @@ def load_summary(ref: str, root: Path, variant: str = "") -> dict:
     p = find_session(root, ref, variant)
     if p.is_dir():
         p = p / "summary.json"
-    return normalize(json.loads(p.read_text(encoding="utf-8")))
+    return normalize(read_result(p))
 
 
 def session_view(sm: dict, folder: Path) -> dict:
@@ -2547,7 +2812,7 @@ def session_view(sm: dict, folder: Path) -> dict:
     reports = []
     for f in sorted(folder.glob("report*.json"), key=lambda f: (f.name != "report.json", f.name)):
         try:
-            r = json.loads(f.read_text(encoding="utf-8"))
+            r = read_result(f)
         except (OSError, json.JSONDecodeError):
             continue
         form = r.get("form") or {}
@@ -2587,11 +2852,13 @@ def session_view(sm: dict, folder: Path) -> dict:
         "skipped": sorted({x for r in sm.get("results", []) for x in (r.get("skipped_scenes") or
                            [c.rsplit(".", 1)[0] for c in ((r.get("capture") or {}).get("failed_checks") or []) if c.endswith(".spot")])}),
         **{k: sorted({x.split(".", 1)[0] for r in sm.get("results", []) for x in r.get(f"{k}_scenes") or []})
-           for k in ("invalid", "unsteady", "few_frames")},
+           for k in ("invalid", "unsteady", "few_frames", "input")},
+        "capped": cap_text(results), "shader_waits": waits_text(results),
         "standstills": max((s for r in results if (s := r.get("standstills"))), key=lambda s: s["count"], default=None),
         "clock_gap_pct": sm.get("clock_gap_pct"),
-        "other_gpu": gpu_texts(results), "hot": hot_scenes(results),
+        "other_gpu": gpu_texts(results), "other_cpu": cpu_texts(results), "hot": hot_scenes(results),
         "settings_problems": sorted({p for r in results for p in r.get("settings_problems") or []}),
+        "in_game_frames": any((r.get("capture") or {}).get("frames_from") == "game" for r in sm.get("results", []) if r.get("status") == "done"),
         "shader_memory_mib": min((m for v in variants if (m := v.get("shader_memory_mib"))), default=None),
         "report": rep, "reports": reports, "lab_settings": sm.get("lab_settings"),
     }
@@ -2602,7 +2869,7 @@ def cmd_sessions(a) -> int:
     out = []
     for d in session_dirs(root):
         try:
-            view = session_view(normalize(json.loads((d / "summary.json").read_text(encoding="utf-8"))), d)
+            view = session_view(normalize(read_result(d / "summary.json")), d)
         except (OSError, json.JSONDecodeError, KeyError, TypeError):
             continue
         # the build folder the result is kept under
@@ -2624,9 +2891,12 @@ def known_problems(sm: dict, runs: list[dict]) -> list[str]:
         out.append(f"left out in at least one run, a check failed: {x}")
     if x := scenes("unsteady_scenes"):
         out.append(f"frame times weren't steady when measuring began: {x}")
+    if x := scenes("input_scenes"):
+        out.append(f"the keyboard or mouse was used in at least one run: {x}")
     if x := scenes("few_frames_scenes"):
         out.append(f"left out in at least one run, under 10 frames: {x}")
     out += [standstill_text(s) for r in runs if (s := r.get("standstills"))][:1]
+    out += [t for t in (cap_text(runs), waits_text(runs)) if t]
     moved = {SCENE_WORDS.get(s, s) for r in runs for ph, x in (r.get("drift_pct") or {}).items() if abs(x) >= DRIFT_PCT for s in [ph.split(".", 1)[0]]}
     if moved:
         out.append(f"the GPU's load changed by {DRIFT_PCT:.0f} % or more while measuring in at least one run: {', '.join(sorted(moved))}")
@@ -2642,7 +2912,7 @@ def known_problems(sm: dict, runs: list[dict]) -> list[str]:
 def cmd_compare(a) -> int:
     """Two results against each other: SESSION[:VARIANT] each (a session's first variant by default)."""
     root = Path(a.out)
-    sides, facts, versions, others, clocks, known, runs = {}, {}, {}, {}, {}, {}, {}
+    sides, facts, versions, others, loud, clocks, known, runs = {}, {}, {}, {}, {}, {}, {}, {}
     for tag, ref in (("A", a.a), ("B", a.b)):
         sess, _, var = ref.partition(":") if not Path(ref).is_absolute() else (ref, "", "")
         if Path(ref).is_absolute() and ":" in Path(ref).name:
@@ -2662,10 +2932,12 @@ def cmd_compare(a) -> int:
         own = sm.get("lab_settings") is False
         # older results name an RT for the build's own settings that was never set
         facts[tag] = {"ray tracing": None if own and "rt_env" not in vr else vr.get("rt"), "upscaler": None if own else sm.get("upscaler"), "GPU": ", ".join(sm.get("gpus") or []),
+                      "DLSS preset": None if own or sm.get("upscaler") != "dlss" else
+                      next((str(x).upper() for k, x in (vr.get("env") or {}).items() if k.upper().endswith("_DLSS_PRESET")), "the build's choice"),
                       "GPU driver": ", ".join(drivers), "shader memory in the NVIDIA driver": f"{m} MB" if (m := vr.get("shader_memory_mib")) else None,
                       "settings": None if sm.get("lab_settings") is None else "the Lab's" if sm["lab_settings"] else "the build's own"}
         mine = runs[tag] = [r for r in sm.get("results", []) if r.get("variant") == var]
-        others[tag] = gpu_texts(mine)
+        others[tag], loud[tag] = gpu_texts(mine), cpu_texts(mine)
         known[tag] = known_problems(sm, mine)
         versions[tag] = sm.get("scenes_version") or 1
         clocks[tag] = {}
@@ -2688,6 +2960,7 @@ def cmd_compare(a) -> int:
         warn.append(f"played differently, so these don't compare: {', '.join(differ)}")
     warn += [f"{sides[t]['label']}: {p}" for t, ps in known.items() for p in ps]
     warn += [f"other programs used the GPU during {sides[t]['label']}: {', '.join(o)}" for t, o in others.items() if o]
+    warn += [f"other programs kept the CPU busy during {sides[t]['label']}: {', '.join(o)}" for t, o in loud.items() if o]
     warn += [f"different {k}: {x} vs {facts['B'][k]}" for k, x in facts["A"].items() if x and facts["B"][k] and x != facts["B"][k]]
     shared = clocks["A"].keys() & clocks["B"].keys()
     if shared:
@@ -2699,11 +2972,11 @@ def cmd_compare(a) -> int:
 
 
 # ---------------------------------------------------------------------------------------------
-# explore: the game in the world for the user to pick spots (the benchmark's profile copy, never the
+# explore: the game in the world for the user to pick spots (on a copy of vi-bench's save, never the
 # user's saves), left running; savespot saves the current place without keys
 
 def with_lock(command, wait_s: float = 0):
-    """explore, savespot and prepare write into the build, snapshot into the profile: never while a benchmark runs.
+    """explore, savespot and prepare write into the build: never while a benchmark runs.
     `wait_s`: for short commands, which the launcher can start for several builds at once."""
     def run(a) -> int:
         until = time.monotonic() + wait_s
@@ -2733,7 +3006,7 @@ def explore(a) -> int:
             drop_run_data(old.name)  # an earlier explore's copy (fails quietly while in use)
     run_id = "explore-" + datetime.now().strftime("%Y%m%d-%H%M%S")
     data_key, _ = recorded_data_dir(rec)
-    data = fresh_data_dir(a.profile, run_id)
+    data = fresh_data_dir(run_id)
     drop = {k.upper() for k in DEFAULT_UNSET}
     env = {k: v for k, v in rec["env"].items() if k.upper() not in drop}
     env = game_env(env, data_key, data, {"VIBENCH_SESSION": str(session), "VIBENCH_LABEL": "vi-bench · explore",
@@ -2766,7 +3039,7 @@ def savespot(a) -> int:
                      f'local SAVESPOT_TOKEN: string? = "{tok}"', src, count=1, flags=re.M)
     if n != 1:
         return finish(1, status="setup_error", reason="no SAVESPOT_TOKEN line in the installed script")
-    vlog = runner / "vise.log"
+    vlog = builds.host_log(runner)
     start = vlog.stat().st_size if vlog.exists() else 0
     sdst.write_text(out, encoding="utf-8")
     t0 = time.monotonic()
@@ -2786,7 +3059,7 @@ def savespot(a) -> int:
                     remember_spots(runner, force=True)
                 return finish(0 if "SPOT " in line else 1, status="saved" if "SPOT " in line else "not_saved",
                               token=tok, line=line.strip())
-    return finish(1, status="no_answer", token=tok, reason="no SPOT line in vise.log within 20 s (script reloaded?)")
+    return finish(1, status="no_answer", token=tok, reason=f"no SPOT line in {vlog.name} within 20 s (script reloaded?)")
 
 
 def cmd_shader_memory(a) -> int:
@@ -2799,7 +3072,7 @@ def shader_memory(a) -> int:
         return finish(1, status="setup_error", reason="no NVIDIA driver answers here")
     why = None
     if a.set or a.reset:
-        why = nvheap.ask_and_change(names, None if a.reset else nvheap.WANTED_MIB)
+        why = admin.ask(names, None if a.reset else nvheap.WANTED_MIB)["shader_memory"]
         now = nvheap.read(names) or now
     return finish(1 if why else 0, status="failed" if why else "ok", reason=why, shader_memory_mib=now)
 
@@ -2816,17 +3089,11 @@ def main() -> int:
     ap = Arguments(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--events", action="store_true", help="JSON-lines progress on stdout (for the GUI)")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    s = sub.add_parser("snapshot")
-    s.add_argument("--runner")
-    s.add_argument("--saves", help="the folder the saves are in, when they aren't found")
-    s.add_argument("--profile", default="default")
-    s.add_argument("--replace", action="store_true")
     def run_args(s):
-        s.add_argument("--profile", default="default")
         s.add_argument("--presentmon", default=str(PRESENTMON_DEFAULT))
         s.add_argument("--compile-timeout", type=float, default=1200,
                        help="seconds to wait in the world for a runner that reports pipeline compiling (VODKA, LarpCity) to finish")
-        s.add_argument("--settle", type=float, default=10, help="seconds in the world before the scene starts")
+        s.add_argument("--settle", type=float, default=3, help="seconds in the world before the scene starts")
         s.add_argument("--world-timeout", type=float, default=1800, help="seconds to reach the world (first compile is slow)")
         s.add_argument("--retries", type=int, default=2, help="extra attempts when the game crashes at start")
         s.add_argument("--trim", type=float, default=0.5)
@@ -2838,9 +3105,11 @@ def main() -> int:
                        help="leave the NVIDIA driver's shader memory as it is (default: 2 GB for every build, Windows asks once per program)")
         s.add_argument("--mute", action="store_true", help="mute the game in the Windows volume mixer during the runs (it does the same work)")
 
+    sub.add_parser("status", help="what the running benchmark is doing, or how the last one ended")
+    sub.add_parser("stop", help="stop the running benchmark: closes the game, keeps the finished runs")
     s = sub.add_parser("report", help="one run for a PortWatch Lab report (screenshot, fps, memory)")
     s.add_argument("--runner", required=True)
-    s.add_argument("--set", choices=SET_CHOICES, default="long",
+    s.add_argument("--set", choices=CARD_SETS, default="long",
                    help="long (default: every scene) or quick (the busy street only)")
     run_args(s)
     s = sub.add_parser("detect", help="what a build folder is and what it still needs")
@@ -2848,7 +3117,9 @@ def main() -> int:
     s.add_argument("--offline", action="store_true", help="don't look the build up in PortWatch's list (cached list only)")
     s = sub.add_parser("game", help="where the game is on this PC; --folder says it once for every build")
     s.add_argument("--folder")
-    s = sub.add_parser("prepare", help="install VISE, the agent and the scene script into a build folder")
+    s = sub.add_parser("prepare", help="install the agent and the scene script into a build folder")
+    s.add_argument("--folder", required=True)
+    s = sub.add_parser("unprepare", help="take out of a build folder what prepare put there")
     s.add_argument("--folder", required=True)
     s = sub.add_parser("shader-memory", help="a build's shader memory in the NVIDIA driver; Windows asks before a change")
     s.add_argument("--folder", required=True)
@@ -2886,11 +3157,11 @@ def main() -> int:
                    help="play at the build's own settings instead of the PortWatch Lab's (4K from 1440p, no frame generation, SDR, fps overlay)")
     s.add_argument("--set", choices=SET_CHOICES, default="medium",
                    help="scene set: quick (the busy street, about 2 min a run), medium (the most telling scenes, about 5.5 min), "
-                        "or long (every scene: the benchmark and PortWatch run, about 7 min)")
+                        "long (every scene: the benchmark and PortWatch run, about 7 min), or synthetic (four scenes built at sea, the same "
+                        "in every run, about 9 min; never part of a PortWatch report)")
     run_args(s)
-    s = sub.add_parser("explore", help="start the game in the world on the benchmark profile and leave it open")
+    s = sub.add_parser("explore", help="start the game in the world on vi-bench's save and leave it open")
     s.add_argument("--runner", required=True)
-    s.add_argument("--profile", default="default")
     s.add_argument("--world-timeout", type=float, default=1800)
     s = sub.add_parser("savespot", help="save the current place in a running game as a spot")
     s.add_argument("--runner", required=True)
@@ -2901,13 +3172,8 @@ def main() -> int:
     EVENTS = a.events
     if EVENTS and a.cmd in ("run", "report"):
         watch_stdin()
-    if hasattr(a, "profile"):
-        try:
-            profile_dir(a.profile)
-        except RuntimeError as e:
-            return finish(1, status="setup_error", reason=str(e))
-    return {"snapshot": with_lock(cmd_snapshot, 5), "run": cmd_run, "explore": with_lock(explore),
-            "savespot": with_lock(savespot), "report": cmd_report, "detect": cmd_detect, "game": cmd_game, "prepare": with_lock(cmd_prepare, 5), "shader-memory": cmd_shader_memory,
+    return {"run": cmd_run, "explore": with_lock(explore),
+            "savespot": with_lock(savespot), "report": cmd_report, "status": cmd_status, "stop": cmd_stop, "detect": cmd_detect, "game": cmd_game, "prepare": with_lock(cmd_prepare, 5), "unprepare": with_lock(cmd_unprepare, 5), "shader-memory": cmd_shader_memory,
             "scan": cmd_scan, "modules": cmd_modules, "sessions": cmd_sessions, "framelog": cmd_framelog, "stutters": cmd_stutters, "compare": cmd_compare}[a.cmd](a)
 
 

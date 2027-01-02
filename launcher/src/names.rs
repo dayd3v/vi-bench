@@ -9,6 +9,7 @@ pub fn set_title(set: &str) -> &str {
         "quick" => "Quick check",
         "medium" | "short" => "Medium run",
         "long" => "Benchmark",
+        "synthetic" => "Synthetic run",
         "report" => "PortWatch report",
         "" => "Earlier run",
         other => other,
@@ -27,10 +28,14 @@ pub fn scene_title(phase: &str) -> String {
         "water" => "On the water",
         "indoor_day" => "Indoors, day",
         "indoor_night" => "Indoors, night",
+        "synthetic_action" => "Synthetic action",
+        "synthetic_drive" => "Synthetic drive",
+        "synthetic_crowd" => "Synthetic crowd",
+        "synthetic_lights" => "Synthetic lights",
         other => other,
     };
     match ph {
-        "" | "populated" | "drive" | "walk" => t.to_string(),
+        "" | "populated" | "drive" | "walk" | "action" => t.to_string(),
         "empty_slow" => format!("{t}, empty, slow motion"),
         "empty" => format!("{t}, empty"),
         "populated_slow" => format!("{t}, slow motion"),

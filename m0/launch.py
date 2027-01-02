@@ -21,7 +21,19 @@ from pathlib import Path
 import launchers
 import modules
 
-STATE = Path(os.environ.get("VIBENCH_STATE") or Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "vi-bench")
+
+def places(here: Path) -> tuple[Path, Path]:
+    """Where vi-bench, whose engine is in `here`, keeps its own files (<state>) and the results. In a release
+    everything is in one folder: vi-bench.exe, data (the engine, with <state> as data\\user) and results. From the
+    repository: %LOCALAPPDATA%\\vi-bench and m0\\sessions. VIBENCH_STATE and VIBENCH_SESSIONS change either."""
+    if (here / "plugin" / "vibench_agent.dll").is_file():
+        state, results = here / "user", here.parent / "results"
+    else:
+        state, results = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "vi-bench", here / "sessions"
+    return Path(os.environ.get("VIBENCH_STATE") or state), Path(os.environ.get("VIBENCH_SESSIONS") or results)
+
+
+STATE, SESSIONS_DEFAULT = places(Path(__file__).resolve().parent)
 
 
 def write_json(p: Path, d, tries_s: float = 2) -> None:
@@ -240,7 +252,7 @@ def known(runner: Path, fam: modules.Family, exe: Path, system_env: dict, reads)
         return None
     own = runner / "vi-bench"
     env = dict(system_env)
-    env[fam.data_dir_env] = str(own / "data")   # never played on: every run gets its own copy of the saves
+    env[fam.data_dir_env] = str(own / "data")   # never played on: every run gets its own copy of vi-bench's save
     if fam.game_dir_env:
         env[fam.game_dir_env] = str(game)
     if fam.cache_dir_env:

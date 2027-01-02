@@ -22,6 +22,7 @@
     ]
   },
   "settings": {
+    "picture": {"values": {"plain": {"{P}_SHARPENING": "off", "{P}_REFLEX": "off", "{P}_DOF": "0", "{P}_VIGNETTE": "0", "{P}_DARK_EDGES": "off"}}},
     "output": {
       "note": "Without the second one it plays in a window with a title bar.",
       "env": {

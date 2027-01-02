@@ -19,5 +19,8 @@
     },
     "saves": ["{local}\\VIctoryBogdy-NVIDIA\\nativa\\data", "{local}\\Bogdy\\data"]
   },
-  "keep": ["_DIR", "_PATH", "_LOG", "_GAME_LANGUAGE", "_LANGUAGE", "_BINDINGS", "_UPDATE_CHECK", "_HOME", "_ENGINE"]
+  "keep": ["_DIR", "_PATH", "_LOG", "_GAME_LANGUAGE", "_LANGUAGE", "_BINDINGS", "_UPDATE_CHECK", "_HOME", "_ENGINE"],
+  "settings": {
+    "picture": {"values": {"plain": {"{P}_SHARPENING": "off", "{P}_REFLEX": "off", "{P}_DEPTH_OF_FIELD": "0", "{P}_NO_DOF": "1", "{P}_VIGNETTE": "0", "{P}_NO_VIGNETTE": "1", "{P}_DARK_EDGES": "0"}}}
+  }
 }
